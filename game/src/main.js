@@ -13,6 +13,14 @@ import {
 import { stageShotScene } from './shot-scenes.js';
 
 const BEST_KEY = 'starforge-salvage-best';
+const SCORES_KEY = 'starforge-salvage-scores';
+const DEFAULT_SCORES = [
+  { initials: 'ACE', score: 90000, wave: 11 },
+  { initials: 'NEO', score: 72000, wave: 9 },
+  { initials: 'PIP', score: 54000, wave: 8 },
+  { initials: 'ORB', score: 36000, wave: 6 },
+  { initials: 'JET', score: 18000, wave: 4 },
+];
 const MAX_FRAME = 0.25;
 
 const params = new URLSearchParams(window.location.search);
@@ -46,6 +54,24 @@ function readBestScore() {
   }
 }
 
+function readScoreTable() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(SCORES_KEY) ?? 'null');
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed.slice(0, 5);
+  } catch {
+    // Storage may be unavailable; the seeded table then lasts this visit only.
+  }
+  return DEFAULT_SCORES.map((row) => ({ ...row }));
+}
+
+function saveScoreTable(table) {
+  try {
+    window.localStorage.setItem(SCORES_KEY, JSON.stringify(table));
+  } catch {
+    // Storage may be unavailable; the table then lasts this visit only.
+  }
+}
+
 function saveBestScore(value) {
   try {
     window.localStorage.setItem(BEST_KEY, String(value));
@@ -73,6 +99,7 @@ function paintFrame() {
 
 function runShotMode(name) {
   state.best = readBestScore();
+  state.scoreTable = readScoreTable();
   stageShotScene(state, name);
   let painted = 0;
   function paint() {
@@ -87,6 +114,7 @@ function runShotMode(name) {
 function runGame() {
   const input = createInput(canvas, view);
   state.best = readBestScore();
+  state.scoreTable = readScoreTable();
   let accumulator = 0;
   let last = performance.now();
 
@@ -102,8 +130,35 @@ function runGame() {
       state.best = state.score;
       saveBestScore(state.best);
     }
+    const table = state.scoreTable;
+    if (state.score > 0 && (table.length < 5 || state.score > table[table.length - 1].score)) {
+      state.initialsEntry = { letters: '' };
+    }
     announce(`Game over. Score ${state.score}. Best ${state.best}.`);
   }
+
+  function commitInitials() {
+    const entry = state.initialsEntry;
+    if (!entry) return;
+    const initials = (entry.letters || 'YOU').padEnd(3, '·').slice(0, 3);
+    state.scoreTable.push({ initials, score: state.score, wave: state.wave });
+    state.scoreTable.sort((a, b) => b.score - a.score);
+    state.scoreTable = state.scoreTable.slice(0, 5);
+    saveScoreTable(state.scoreTable);
+    state.initialsEntry = null;
+    announce(`High score saved for ${initials}.`);
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (!state.initialsEntry || state.screen !== SCREEN_OVER) return;
+    if (/^[a-zA-Z]$/.test(event.key) && state.initialsEntry.letters.length < 3) {
+      state.initialsEntry.letters += event.key.toUpperCase();
+    } else if (event.key === 'Backspace') {
+      state.initialsEntry.letters = state.initialsEntry.letters.slice(0, -1);
+    } else if (event.key === 'Enter') {
+      commitInitials();
+    }
+  });
 
   function handleActions() {
     for (const action of input.takeActions()) {
@@ -120,7 +175,8 @@ function runGame() {
           announce('Playing.');
         }
       } else if (action === 'confirm') {
-        if (state.screen === SCREEN_TITLE || state.screen === SCREEN_OVER) startRun();
+        if (state.screen === SCREEN_OVER && state.initialsEntry) commitInitials();
+        else if (state.screen === SCREEN_TITLE || state.screen === SCREEN_OVER) startRun();
         else if (state.screen === SCREEN_PAUSE) state.screen = SCREEN_PLAY;
         else if (state.screen === SCREEN_PLAY) fireNovaBomb(state);
       }
