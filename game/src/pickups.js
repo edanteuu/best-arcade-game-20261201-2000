@@ -1,11 +1,12 @@
 // Pickups that fall through the field: gold star-shards (the score), combo
-// crystals, shield rings, magnets and nova bombs. A shard that spawns close
-// to a hazard is a white-hot risk shard worth triple. The magnet bends
-// nearby shards toward the drone; vortices drag shards too.
+// crystals, shield rings, magnets, nova bombs and overdrive cores that
+// double every point for eight seconds. A shard that spawns close to a
+// hazard is a white-hot risk shard worth triple. The magnet bends nearby
+// shards toward the drone; vortices drag shards too.
 
 import { FIELD_WIDTH, FIELD_HEIGHT } from './input.js';
 
-export const PICKUP_KINDS = ['shard', 'crystal', 'shield', 'magnet', 'bomb'];
+export const PICKUP_KINDS = ['shard', 'crystal', 'shield', 'magnet', 'bomb', 'overdrive'];
 
 export function spawnShard(state, speedScale, forceRisk) {
   const rng = state.rng;
@@ -28,7 +29,7 @@ export function spawnShard(state, speedScale, forceRisk) {
     x, y,
     vx: rng.range(-16, 16),
     vy: rng.range(120, 175) * speedScale,
-    r: 12,
+    r: 14,
     risk,
     age: 0,
     sparkle: rng.range(0, Math.PI * 2),
@@ -95,6 +96,13 @@ export function pickupTouchesPlayer(state, item) {
 }
 
 function drawShard(ctx, item, time) {
+  const glow = ctx.createRadialGradient(item.x, item.y, 2, item.x, item.y, 30);
+  glow.addColorStop(0, item.risk ? 'rgba(255,255,255,0.5)' : 'rgba(255,217,77,0.45)');
+  glow.addColorStop(1, 'rgba(255,217,77,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(item.x, item.y, 30, 0, Math.PI * 2);
+  ctx.fill();
   const pulse = 1 + Math.sin(item.sparkle) * 0.12;
   ctx.save();
   ctx.translate(item.x, item.y);
@@ -104,14 +112,14 @@ function drawShard(ctx, item, time) {
   ctx.strokeStyle = item.risk ? '#ffb84d' : '#fff3b0';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(0, -15);
-  ctx.lineTo(5, -5);
-  ctx.lineTo(15, 0);
-  ctx.lineTo(5, 5);
-  ctx.lineTo(0, 15);
-  ctx.lineTo(-5, 5);
-  ctx.lineTo(-15, 0);
-  ctx.lineTo(-5, -5);
+  ctx.moveTo(0, -19);
+  ctx.lineTo(6, -6);
+  ctx.lineTo(19, 0);
+  ctx.lineTo(6, 6);
+  ctx.lineTo(0, 19);
+  ctx.lineTo(-6, 6);
+  ctx.lineTo(-19, 0);
+  ctx.lineTo(-6, -6);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
@@ -123,10 +131,10 @@ function drawShard(ctx, item, time) {
   ctx.strokeStyle = 'rgba(146,90,0,0.55)';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.moveTo(0, -15);
-  ctx.lineTo(0, 15);
-  ctx.moveTo(-15, 0);
-  ctx.lineTo(15, 0);
+  ctx.moveTo(0, -19);
+  ctx.lineTo(0, 19);
+  ctx.moveTo(-19, 0);
+  ctx.lineTo(19, 0);
   ctx.stroke();
   ctx.restore();
   // Sparkle cross twinkling beside the gem.
@@ -148,7 +156,7 @@ function drawShard(ctx, item, time) {
     ctx.strokeStyle = `rgba(255,255,255,${0.5 + Math.sin(time * 8) * 0.3})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(item.x, item.y, 21, 0, Math.PI * 2);
+    ctx.arc(item.x, item.y, 26, 0, Math.PI * 2);
     ctx.stroke();
   }
 }
@@ -229,6 +237,31 @@ export function drawPickups(ctx, state) {
       ctx.beginPath();
       ctx.arc(item.x + 12, item.y - 15, 3, 0, Math.PI * 2);
       ctx.fill();
+    } else if (item.kind === 'overdrive') {
+      const glow = ctx.createRadialGradient(item.x, item.y, 2, item.x, item.y, 30);
+      glow.addColorStop(0, 'rgba(255,159,67,0.55)');
+      glow.addColorStop(1, 'rgba(255,159,67,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, 30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.rotate(Math.sin(item.sparkle * 0.8) * 0.25);
+      ctx.fillStyle = '#ff9f43';
+      ctx.strokeStyle = '#fff3e0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(2, -17);
+      ctx.lineTo(-8, 2);
+      ctx.lineTo(-1, 2);
+      ctx.lineTo(-3, 17);
+      ctx.lineTo(9, -3);
+      ctx.lineTo(2, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
   }
 }
