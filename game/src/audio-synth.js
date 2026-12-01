@@ -94,6 +94,19 @@ export function createAudioSynth() {
   function playLaser() {
     tone(1400, 0.18, 'sawtooth', 0.06, 300);
   }
+  function playBossFire() {
+    tone(220, 0.14, 'sawtooth', 0.09, 110);
+  }
+  function playBossDown() {
+    noiseBurst(0.8, 0.55, 700);
+    tone(523.25, 0.14, 'triangle', 0.2);
+    tone(783.99, 0.22, 'triangle', 0.22);
+    tone(1046.5, 0.3, 'triangle', 0.2);
+  }
+  function playOverdrive() {
+    tone(440, 0.1, 'square', 0.12, 880);
+    tone(880, 0.16, 'square', 0.1, 1320);
+  }
   function playExtraLife() {
     tone(659.25, 0.1, 'triangle', 0.2);
     tone(987.77, 0.22, 'triangle', 0.2);
@@ -121,6 +134,7 @@ export function createAudioSynth() {
     ensureStarted, updateMusic, toggleMute,
     playCatch, playCrystal, playNearMiss, playDeath, playBomb,
     playShieldHit, playWaveClear, playWarning, playLaser, playExtraLife,
+    playBossFire, playBossDown, playOverdrive,
     isMuted: () => muted,
   };
 }
