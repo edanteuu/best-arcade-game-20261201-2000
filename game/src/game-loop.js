@@ -14,6 +14,10 @@ import {
 } from './scoring.js';
 import { spawnBurst, spawnPopup, addScreenShake, updateParticles, drawParticles, drawPopups } from './particles.js';
 import { drawHud } from './hud.js';
+import {
+  updateBossWarden, drawBossWarden, damageBossWarden, bossWardenHitsPlayer,
+  WARDEN_KILL_POINTS, WARDEN_NOVA_DAMAGE,
+} from './boss-warden.js';
 import { drawTitleScreen, drawPauseScreen, drawGameOverScreen } from './screens.js';
 
 export const STEP = 1 / 60;
@@ -24,7 +28,7 @@ export const SCREEN_OVER = 'gameover';
 
 export function createGameState(rng, audio) {
   const stars = [];
-  for (let i = 0; i < 190; i += 1) {
+  for (let i = 0; i < 260; i += 1) {
     stars.push({
       x: rng.range(0, FIELD_WIDTH),
       y: rng.range(0, FIELD_HEIGHT),
@@ -58,7 +62,14 @@ export function createGameState(rng, audio) {
     bombs: 1,
     magnetTimer: 0,
     nextExtraLifeAt: EXTRA_LIFE_EVERY,
-    stats: { shards: 0, bestCombo: 1, nearMisses: 0, riskShards: 0 },
+    stats: { shards: 0, bestCombo: 1, nearMisses: 0, riskShards: 0, wardensDown: 0 },
+    boss: null,
+    grazeStreak: 0,
+    scoreTable: [],
+    initialsEntry: null,
+    pattern: null,
+    waveDamaged: false,
+    overdriveTimer: 0,
     banner: { text: '', subtext: '', timer: 0 },
     deathCause: '',
     deathLabelTimer: 0,
@@ -86,7 +97,12 @@ export function resetRun(state) {
   state.bombs = 1;
   state.magnetTimer = 0;
   state.nextExtraLifeAt = EXTRA_LIFE_EVERY;
-  state.stats = { shards: 0, bestCombo: 1, nearMisses: 0, riskShards: 0 };
+  state.stats = { shards: 0, bestCombo: 1, nearMisses: 0, riskShards: 0, wardensDown: 0 };
+  state.boss = null;
+  state.grazeStreak = 0;
+  state.initialsEntry = null;
+  state.waveDamaged = false;
+  state.overdriveTimer = 0;
   state.deathCause = '';
   state.deathLabelTimer = 0;
   state.freezeTimer = 0;
@@ -117,6 +133,7 @@ function killPlayer(state, cause) {
   spawnBurst(state, p.x, p.y, '#ffd94d', 18, 200, 4);
   state.audio.playDeath();
   state.lives -= 1;
+  state.waveDamaged = true;
   breakComboChain(state, p.x, p.y - 30);
   if (state.lives > 0) {
     state.respawnTimer = 1.1;
@@ -137,6 +154,9 @@ export function fireNovaBomb(state) {
   }
   state.hazards = state.hazards.filter((h) => h.kind === 'vortex');
   addScore(state, cleared * BOMB_KILL_POINTS);
+  if (state.boss && damageBossWarden(state, WARDEN_NOVA_DAMAGE, state.player.x, state.player.y)) {
+    awardWardenDown(state);
+  }
   spawnPopup(state, state.player.x, state.player.y - 44, `NOVA +${cleared * BOMB_KILL_POINTS}`, '#fb923c', true);
   state.flash = Math.max(state.flash, 0.4);
   state.novaRing = { x: state.player.x, y: state.player.y, radius: 30, alpha: 0.9 };
@@ -144,13 +164,43 @@ export function fireNovaBomb(state) {
   state.audio.playBomb();
 }
 
+function awardWardenDown(state) {
+  addScore(state, WARDEN_KILL_POINTS);
+  spawnPopup(state, 640, 300, `WARDEN DOWN +${WARDEN_KILL_POINTS}`, '#fb923c', true);
+  // Shard fountain: the broken Warden spills its salvage.
+  for (let i = 0; i < 8; i += 1) {
+    state.pickups.push({
+      kind: 'shard',
+      x: 640 + state.rng.range(-260, 260),
+      y: 240 + state.rng.range(-40, 60),
+      vx: state.rng.range(-30, 30),
+      vy: state.rng.range(90, 150),
+      r: 14,
+      risk: i < 2,
+      age: 0,
+      sparkle: state.rng.range(0, Math.PI * 2),
+    });
+  }
+}
+
 function collectPickup(state, item) {
   if (item.kind === 'shard') {
     awardShardCatch(state, item);
     spawnBurst(state, item.x, item.y, item.risk ? '#ffffff' : '#ffd94d', 12, 170, 3.5);
+    if (state.boss && damageBossWarden(state, item.risk ? 3 : 1, item.x, item.y)) {
+      awardWardenDown(state);
+    }
   } else if (item.kind === 'crystal') {
     awardCrystal(state, item);
     spawnBurst(state, item.x, item.y, '#6df2ff', 16, 190, 4);
+    if (state.boss && damageBossWarden(state, 2, item.x, item.y)) {
+      awardWardenDown(state);
+    }
+  } else if (item.kind === 'overdrive') {
+    state.overdriveTimer = 8;
+    spawnPopup(state, item.x, item.y - 16, 'OVERDRIVE x2', '#ff9f43', true);
+    spawnBurst(state, item.x, item.y, '#ff9f43', 18, 200, 4);
+    state.audio.playOverdrive();
   } else if (item.kind === 'shield') {
     state.player.shield = true;
     spawnPopup(state, item.x, item.y - 16, 'SHIELD UP', '#6df2ff', true);
@@ -205,7 +255,18 @@ export function stepGame(state, input, nowSeconds) {
   }
 
   updateWaves(state, STEP);
+  updateBossWarden(state, STEP);
+  state.overdriveTimer = Math.max(0, state.overdriveTimer - STEP);
   updatePlayer(state, input, STEP, nowSeconds);
+  if (state.player.alive && (Math.abs(state.player.vx) > 60 || Math.abs(state.player.vy) > 60)) {
+    state.particles.push({
+      x: state.player.x, y: state.player.y + 14,
+      vx: state.rng.range(-14, 14), vy: state.rng.range(30, 70),
+      life: 0.3, maxLife: 0.3,
+      color: state.overdriveTimer > 0 ? '#ff9f43' : '#22d3ee',
+      size: state.rng.range(1.6, 3),
+    });
+  }
   updateHazards(state, STEP, waveSpeedScale(state.wave));
   const missedShards = updatePickups(state, STEP);
   for (const missed of missedShards) {
@@ -222,6 +283,9 @@ export function stepGame(state, input, nowSeconds) {
   }
   state.pickups = state.pickups.filter((item) => !item.dead);
 
+  if (bossWardenHitsPlayer(state) && state.player.invulnerable <= 0) {
+    killPlayer(state, DEATH_CAUSES.warden);
+  }
   for (const h of state.hazards) {
     if (hazardHitsPlayer(state, h) && state.player.invulnerable <= 0) {
       if (h.kind !== 'sentry' && h.kind !== 'vortex') h.dead = true;
@@ -249,6 +313,26 @@ function drawStarfield(ctx, state) {
   nebula2.addColorStop(1, 'rgba(8,145,178,0)');
   ctx.fillStyle = nebula2;
   ctx.fillRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
+  const nebula3 = ctx.createRadialGradient(640, 430, 30, 640, 430, 520);
+  nebula3.addColorStop(0, 'rgba(190,24,93,0.10)');
+  nebula3.addColorStop(1, 'rgba(190,24,93,0)');
+  ctx.fillStyle = nebula3;
+  ctx.fillRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
+  // The distant forge ring: the signature silhouette of the salvage yard.
+  ctx.strokeStyle = 'rgba(251,146,60,0.14)';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.arc(1085, 150, 120, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,217,77,0.10)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(1085, 150, 96, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,217,77,0.12)';
+  ctx.beginPath();
+  ctx.arc(1085, 150, 7, 0, Math.PI * 2);
+  ctx.fill();
   for (const star of state.stars) {
     ctx.globalAlpha = 0.35 + star.layer * 0.3;
     ctx.fillStyle = star.layer === 2 ? '#ffffff' : '#aebfff';
@@ -286,6 +370,7 @@ export function drawGame(ctx, state) {
     }
   }
   drawHazards(ctx, state);
+  drawBossWarden(ctx, state);
   drawPlayerDrone(ctx, state);
   if (state.novaRing) {
     ctx.strokeStyle = `rgba(251,146,60,${Math.max(0, state.novaRing.alpha)})`;
