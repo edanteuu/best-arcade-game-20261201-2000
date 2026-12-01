@@ -4,7 +4,7 @@
 
 import { FIELD_WIDTH, FIELD_HEIGHT } from './input.js';
 
-export const PLAYER_RADIUS = 15;
+export const PLAYER_RADIUS = 17;
 const KEY_SPEED = 430;
 const MOUSE_SPEED = 560;
 
