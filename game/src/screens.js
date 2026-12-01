@@ -32,37 +32,40 @@ export function drawTitleScreen(ctx, state) {
   screenText(ctx, `BEST ${formatScore(state.best)}`, 640, 736, 26, '#ffd94d');
 }
 
-// Two-column roster on the title screen: the six hazards to dodge on the
-// left, the five pickups and their point values on the right.
+// Two-column roster on the title screen: the seven hazards to dodge on the
+// left (the Forge Warden boss heads the list), the six pickups and their
+// point values on the right.
 function drawSalvageManifest(ctx) {
   ctx.fillStyle = 'rgba(10,16,40,0.85)';
   ctx.strokeStyle = 'rgba(109,242,255,0.55)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(215, 205, 850, 395, 14);
+  ctx.roundRect(215, 198, 850, 412, 14);
   ctx.fill();
   ctx.stroke();
-  screenText(ctx, 'SALVAGE MANIFEST', 640, 248, 30, '#ffffff');
+  screenText(ctx, 'SALVAGE MANIFEST', 640, 240, 30, '#ffffff');
   ctx.font = '900 21px "Arial Black", Arial, sans-serif';
   ctx.textAlign = 'left';
   const hazards = [
+    ['#fb923c', 'WARDENS x3 FORMS', 'BOSS EVERY 10 WAVES'],
     ['#ff7ad9', 'DEBRIS', 'DRIFTS + SPINS'],
     ['#ff4d6d', 'PULSE MINE', 'BLAST RING'],
     ['#ff3355', 'HUNTER DRONE', 'CHASES YOU'],
     ['#ff4fd8', 'SPLITTER', 'BREAKS IN 3'],
     ['#a78bfa', 'LASER SENTRY', 'WAVE 4+'],
-    ['#c4b5fd', 'VORTEX', 'WAVE 6+ PULLS'],
+    ['#c4b5fd', 'VORTEX + EMBERS', 'PULLS / WARDEN SHOTS'],
   ];
   const pickups = [
-    ['#ffd94d', 'STAR-SHARD', '100 PTS'],
-    ['#ffffff', 'RISK SHARD', '300 PTS'],
+    ['#ffd94d', 'STAR-SHARD', '100 PTS, CRACKS WARDEN'],
+    ['#ffffff', 'RISK SHARD', '300 PTS, CRACKS 3'],
     ['#6df2ff', 'COMBO CRYSTAL', '250 PTS'],
     ['#6df2ff', 'SHIELD', 'BLOCKS 1 HIT'],
     ['#c084fc', 'MAGNET', '6 SECONDS'],
-    ['#fb923c', 'NOVA BOMB', 'CLEARS FIELD'],
+    ['#ff9f43', 'OVERDRIVE', 'DOUBLE POINTS 8S'],
+    ['#fb923c', 'NOVA BOMB', 'CLEARS FIELD, CRACKS 8'],
   ];
   hazards.forEach(([color, name, note], i) => {
-    const y = 292 + i * 46;
+    const y = 282 + i * 43;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(268, y - 7, 9, 0, Math.PI * 2);
@@ -75,7 +78,7 @@ function drawSalvageManifest(ctx) {
     ctx.font = '900 21px "Arial Black", Arial, sans-serif';
   });
   pickups.forEach(([color, name, note], i) => {
-    const y = 292 + i * 46;
+    const y = 282 + i * 43;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(700, y - 16);
@@ -91,7 +94,7 @@ function drawSalvageManifest(ctx) {
     ctx.fillText(note, 724, y + 20);
     ctx.font = '900 21px "Arial Black", Arial, sans-serif';
   });
-  screenText(ctx, 'CHAIN CATCHES FOR x8 COMBO - NEAR MISS +25x - EXTRA LIFE EVERY 10,000', 640, 582, 18, '#ff9df5');
+  screenText(ctx, 'x12 COMBO - GRAZE STREAKS PAY - PERFECT WAVE +1,000 - WARDEN DOWN +5,000 - LIFE EVERY 10,000', 640, 594, 17, '#ff9df5');
 }
 
 export function drawPauseScreen(ctx) {
@@ -102,23 +105,49 @@ export function drawPauseScreen(ctx) {
 
 export function drawGameOverScreen(ctx, state) {
   dimField(ctx, 0.68);
-  screenText(ctx, 'GAME OVER', 640, 190, 84, '#ff4d6d');
-  if (state.deathCause) screenText(ctx, state.deathCause, 640, 232, 24, '#ff9df5');
-  screenText(ctx, 'FINAL SCORE', 640, 300, 28, '#8fa3c7');
-  screenText(ctx, formatScore(state.score), 640, 395, 104, '#ffffff');
+  screenText(ctx, 'GAME OVER', 640, 150, 80, '#ff4d6d');
+  if (state.deathCause) screenText(ctx, state.deathCause, 640, 190, 24, '#ff9df5');
+  screenText(ctx, 'FINAL SCORE', 640, 248, 26, '#8fa3c7');
+  screenText(ctx, formatScore(state.score), 640, 332, 96, '#ffffff');
   const isBest = state.score >= state.best && state.score > 0;
-  screenText(ctx, isBest ? 'NEW BEST!' : `BEST ${formatScore(state.best)}`, 640, 445, 30, '#ffd94d');
-  screenText(ctx, `WAVE REACHED ${state.wave}`, 640, 500, 30, '#e8f4ff');
+  screenText(ctx, isBest ? 'NEW BEST!' : `BEST ${formatScore(state.best)}`, 640, 376, 28, '#ffd94d');
+  screenText(ctx, `WAVE REACHED ${state.wave}`, 640, 420, 28, '#e8f4ff');
   // Stats panel: the run in numbers, so the depth of the game is visible.
   ctx.fillStyle = 'rgba(10,16,40,0.82)';
   ctx.strokeStyle = 'rgba(109,242,255,0.55)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(390, 525, 500, 118, 12);
+  ctx.roundRect(340, 442, 600, 92, 12);
   ctx.fill();
   ctx.stroke();
-  screenText(ctx, `SHARDS ${state.stats.shards}      RISK SHARDS ${state.stats.riskShards || 0}`, 640, 562, 24, '#ffd94d');
-  screenText(ctx, `BEST COMBO x${state.stats.bestCombo}      NEAR MISSES ${state.stats.nearMisses}`, 640, 600, 24, '#ff9df5');
+  screenText(ctx, `SHARDS ${state.stats.shards}      RISK SHARDS ${state.stats.riskShards || 0}      WARDENS DOWN ${state.stats.wardensDown || 0}`, 640, 478, 23, '#ffd94d');
+  screenText(ctx, `BEST COMBO x${state.stats.bestCombo}      NEAR MISSES ${state.stats.nearMisses}`, 640, 512, 24, '#ff9df5');
+  drawScoreTable(ctx, state);
   const blink = Math.floor(state.time * 1.6) % 2 === 0;
-  if (blink) screenText(ctx, 'SPACE TO FLY AGAIN', 640, 700, 36, '#ffffff');
+  if (state.initialsEntry) {
+    const letters = state.initialsEntry.letters.padEnd(3, '_');
+    screenText(ctx, `NEW HIGH SCORE — TYPE INITIALS: ${letters}  [ENTER]`, 640, 748, 26, '#ffd94d');
+  } else if (blink) {
+    screenText(ctx, 'SPACE TO FLY AGAIN', 640, 748, 34, '#ffffff');
+  }
+}
+
+// The local top-five table under the stats: rank, initials, score and the
+// wave reached, with the new entry lit when it just made the table.
+function drawScoreTable(ctx, state) {
+  const rows = (state.scoreTable || []).slice(0, 5);
+  if (rows.length === 0) return;
+  ctx.fillStyle = 'rgba(10,16,40,0.82)';
+  ctx.strokeStyle = 'rgba(255,217,77,0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(440, 548, 400, 168, 12);
+  ctx.fill();
+  ctx.stroke();
+  screenText(ctx, 'TOP SALVAGERS', 640, 578, 22, '#ffd94d');
+  rows.forEach((row, i) => {
+    const y = 606 + i * 24;
+    const isNew = state.score > 0 && row.score === state.score && row.wave === state.wave;
+    screenText(ctx, `${i + 1}. ${row.initials}   ${formatScore(row.score)}   WAVE ${row.wave}`, 640, y, 19, isNew ? '#ffffff' : '#8fa3c7');
+  });
 }
