@@ -1,7 +1,10 @@
-// The six hazard types and how each one moves, threatens and is drawn:
+// The seven hazard types and how each one moves, threatens and is drawn:
 // drifting debris, pulse mines, hunter drones, splitter asteroids, laser
-// sentries and gravity vortices. Every hazard carries the death-cause label
-// shown when it kills the player, so every death has a clear reason.
+// sentries, gravity vortices and the Forge Warden's ember shots. Every
+// hazard carries the death-cause label shown when it kills the player, so
+// every death has a clear reason. Rocks are drawn as filled, faceted
+// bodies with craters and rim light so the nearest threat reads at a
+// glance.
 
 import { FIELD_WIDTH, FIELD_HEIGHT } from './input.js';
 import { spawnBurst } from './particles.js';
@@ -13,6 +16,8 @@ export const DEATH_CAUSES = {
   splitter: 'DEBRIS IMPACT',
   sentry: 'LASER BURN',
   vortex: 'VORTEX CRUSH',
+  ember: 'WARDEN EMBER',
+  warden: 'WARDEN CORE',
 };
 
 function rockShape(rng, radius) {
@@ -27,7 +32,7 @@ function rockShape(rng, radius) {
 
 export function spawnDebris(state, speedScale, x, y, small) {
   const rng = state.rng;
-  const r = small ? rng.range(9, 13) : rng.range(17, 27);
+  const r = small ? rng.range(11, 15) : rng.range(20, 31);
   state.hazards.push({
     kind: 'debris',
     x: x ?? rng.range(40, FIELD_WIDTH - 40),
@@ -68,7 +73,7 @@ export function spawnHunter(state, speedScale) {
     y: rng.range(140, 420),
     vx: 0,
     vy: 0,
-    r: 16,
+    r: 19,
     speed: rng.range(128, 158) * Math.min(1.5, speedScale),
     age: 0,
     nearMissed: false,
@@ -77,7 +82,7 @@ export function spawnHunter(state, speedScale) {
 
 export function spawnSplitter(state, speedScale) {
   const rng = state.rng;
-  const r = rng.range(30, 38);
+  const r = rng.range(34, 44);
   state.hazards.push({
     kind: 'splitter',
     x: rng.range(80, FIELD_WIDTH - 80),
@@ -102,7 +107,7 @@ export function spawnSentry(state) {
     y: 118,
     vx: rng.range(40, 70) * (rng.chance(0.5) ? -1 : 1),
     vy: 0,
-    r: 18,
+    r: 21,
     phase: 'aim',
     phaseTimer: 1.3,
     lockX: 0,
@@ -123,6 +128,16 @@ export function spawnVortex(state) {
     pullRadius: 280,
     pullStrength: 260,
     spin: 0,
+    age: 0,
+    nearMissed: false,
+  });
+}
+
+export function spawnEmber(state, x, y, vx, vy) {
+  state.hazards.push({
+    kind: 'ember',
+    x, y, vx, vy,
+    r: 8,
     age: 0,
     nearMissed: false,
   });
@@ -193,6 +208,9 @@ export function updateHazards(state, dt, speedScale) {
         h.phase = 'aim';
         h.phaseTimer = 1.3;
       }
+    } else if (h.kind === 'ember') {
+      h.x += h.vx * dt;
+      h.y += h.vy * dt;
     } else if (h.kind === 'vortex') {
       h.x += h.vx * dt;
       h.y += h.vy * dt;
@@ -235,13 +253,7 @@ export function hazardNearMiss(state, h) {
   return false;
 }
 
-function drawRock(ctx, h, fill, stroke) {
-  ctx.save();
-  ctx.translate(h.x, h.y);
-  ctx.rotate(h.rot);
-  ctx.fillStyle = fill;
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = 2.5;
+function traceRockPath(ctx, h) {
   ctx.beginPath();
   h.shape.forEach((pt, i) => {
     const px = Math.cos(pt.angle) * pt.dist;
@@ -250,7 +262,59 @@ function drawRock(ctx, h, fill, stroke) {
     else ctx.lineTo(px, py);
   });
   ctx.closePath();
+}
+
+function drawRock(ctx, h, fill, stroke) {
+  ctx.save();
+  ctx.translate(h.x, h.y);
+  ctx.rotate(h.rot);
+  // Filled body: a lit gradient, not an outline, so the rock reads as a
+  // solid threat at thumbnail size.
+  const grad = ctx.createRadialGradient(-h.r * 0.35, -h.r * 0.4, h.r * 0.15, 0, 0, h.r * 1.15);
+  grad.addColorStop(0, '#b45a8e');
+  grad.addColorStop(0.55, fill);
+  grad.addColorStop(1, '#2a0f22');
+  traceRockPath(ctx, h);
+  ctx.fillStyle = grad;
   ctx.fill();
+  // Facet shading: dark wedges from the core to alternating rim points.
+  ctx.fillStyle = 'rgba(20,4,16,0.35)';
+  h.shape.forEach((pt, i) => {
+    if (i % 2 !== 0) return;
+    const next = h.shape[(i + 1) % h.shape.length];
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(pt.angle) * pt.dist, Math.sin(pt.angle) * pt.dist);
+    ctx.lineTo(Math.cos(next.angle) * next.dist, Math.sin(next.angle) * next.dist);
+    ctx.closePath();
+    ctx.fill();
+  });
+  // Craters with a lit lower rim.
+  for (const [cx, cy, cr] of [[-0.3, -0.15, 0.22], [0.28, 0.2, 0.17], [0.05, -0.42, 0.13]]) {
+    ctx.fillStyle = 'rgba(16,3,12,0.55)';
+    ctx.beginPath();
+    ctx.arc(cx * h.r, cy * h.r, cr * h.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,190,225,0.5)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(cx * h.r, cy * h.r, cr * h.r, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+  }
+  // Bright rim light on the upper-left edge plus the magenta outline.
+  traceRockPath(ctx, h);
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,225,245,0.75)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  h.shape.forEach((pt, i) => {
+    const px = Math.cos(pt.angle) * pt.dist;
+    const py = Math.sin(pt.angle) * pt.dist;
+    if (i === 0) ctx.moveTo(px, py);
+    else if (i <= 3) ctx.lineTo(px, py);
+  });
   ctx.stroke();
   ctx.restore();
 }
@@ -313,16 +377,16 @@ export function drawHazards(ctx, state) {
       ctx.strokeStyle = '#ffd6de';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(19, 0);
-      ctx.lineTo(-12, -11);
-      ctx.lineTo(-6, 0);
-      ctx.lineTo(-12, 11);
+      ctx.moveTo(24, 0);
+      ctx.lineTo(-15, -14);
+      ctx.lineTo(-7, 0);
+      ctx.lineTo(-15, 14);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(5, 0, 3.4, 0, Math.PI * 2);
+      ctx.arc(6, 0, 4.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     } else if (h.kind === 'sentry') {
@@ -360,6 +424,20 @@ export function drawHazards(ctx, state) {
       ctx.fillStyle = h.phase === 'fire' ? '#ffffff' : '#ff4d6d';
       ctx.beginPath();
       ctx.arc(h.x, h.y + 6, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (h.kind === 'ember') {
+      const glow = ctx.createRadialGradient(h.x, h.y, 1, h.x, h.y, 17);
+      glow.addColorStop(0, 'rgba(255,255,255,0.95)');
+      glow.addColorStop(0.35, 'rgba(255,201,71,0.9)');
+      glow.addColorStop(0.7, 'rgba(251,146,60,0.55)');
+      glow.addColorStop(1, 'rgba(251,146,60,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff7e0';
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 4.6, 0, Math.PI * 2);
       ctx.fill();
     } else if (h.kind === 'vortex') {
       ctx.strokeStyle = 'rgba(167,139,250,0.28)';
