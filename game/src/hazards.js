@@ -1,10 +1,10 @@
-// The seven hazard types and how each one moves, threatens and is drawn:
+// The eight hazard types and how each one moves, threatens and is drawn:
 // drifting debris, pulse mines, hunter drones, splitter asteroids, laser
-// sentries, gravity vortices and the Forge Warden's ember shots. Every
-// hazard carries the death-cause label shown when it kills the player, so
-// every death has a clear reason. Rocks are drawn as filled, faceted
-// bodies with craters and rim light so the nearest threat reads at a
-// glance.
+// sentries, rail lancers that telegraph a lane then dash across it,
+// gravity vortices and the Forge Warden's ember shots. Every hazard
+// carries the death-cause label shown when it kills the player, so every
+// death has a clear reason. Rocks are drawn as filled, faceted bodies
+// with craters and rim light so the nearest threat reads at a glance.
 
 import { FIELD_WIDTH, FIELD_HEIGHT } from './input.js';
 import { spawnBurst } from './particles.js';
@@ -15,6 +15,7 @@ export const DEATH_CAUSES = {
   hunter: 'HUNTER DRONE',
   splitter: 'DEBRIS IMPACT',
   sentry: 'LASER BURN',
+  lancer: 'LANCER DASH',
   vortex: 'VORTEX CRUSH',
   ember: 'WARDEN EMBER',
   warden: 'WARDEN CORE',
@@ -133,6 +134,29 @@ export function spawnVortex(state) {
   });
 }
 
+// The rail lancer: it slides in at one edge, paints its dash lane across
+// the field for just under a second, then fires itself along the lane.
+// The telegraph is the fairness: the lane is always shown before the
+// dash, so a lancer death is a positioning mistake, never a surprise.
+export function spawnLancer(state, speedScale) {
+  const rng = state.rng;
+  const fromLeft = rng.chance(0.5);
+  state.hazards.push({
+    kind: 'lancer',
+    x: fromLeft ? 26 : FIELD_WIDTH - 26,
+    y: rng.range(190, 620),
+    vx: 0,
+    vy: 0,
+    r: 16,
+    dir: fromLeft ? 1 : -1,
+    phase: 'telegraph',
+    phaseTimer: 0.9,
+    dashSpeed: Math.min(760, 600 * speedScale),
+    age: 0,
+    nearMissed: false,
+  });
+}
+
 export function spawnEmber(state, x, y, vx, vy) {
   state.hazards.push({
     kind: 'ember',
@@ -208,6 +232,18 @@ export function updateHazards(state, dt, speedScale) {
         h.phase = 'aim';
         h.phaseTimer = 1.3;
       }
+    } else if (h.kind === 'lancer') {
+      if (h.phase === 'telegraph') {
+        h.x += h.dir * 34 * dt;
+        h.phaseTimer -= dt;
+        if (h.phaseTimer <= 0) {
+          h.phase = 'dash';
+          h.vx = h.dir * h.dashSpeed;
+          state.audio.playLancerDash();
+        }
+      } else {
+        h.x += h.vx * dt;
+      }
     } else if (h.kind === 'ember') {
       h.x += h.vx * dt;
       h.y += h.vy * dt;
@@ -244,6 +280,7 @@ export function hazardHitsPlayer(state, h) {
 export function hazardNearMiss(state, h) {
   const p = state.player;
   if (!p.alive || h.nearMissed || h.kind === 'sentry' || h.kind === 'vortex') return false;
+  if (h.kind === 'lancer' && h.phase === 'telegraph') return false;
   const dist = Math.hypot(p.x - h.x, p.y - h.y);
   const touch = h.r * 0.82 + p.r * 0.72;
   if (dist > touch && dist < touch + 20) {
@@ -425,6 +462,64 @@ export function drawHazards(ctx, state) {
       ctx.beginPath();
       ctx.arc(h.x, h.y + 6, 5, 0, Math.PI * 2);
       ctx.fill();
+    } else if (h.kind === 'lancer') {
+      if (h.phase === 'telegraph') {
+        // The painted lane: a dashed warning band with chevrons pointing
+        // along the coming dash, brightening as the launch nears.
+        const urgency = 1 - Math.max(0, h.phaseTimer) / 0.9;
+        ctx.fillStyle = `rgba(255,127,36,${0.1 + urgency * 0.14})`;
+        ctx.fillRect(0, h.y - 17, FIELD_WIDTH, 34);
+        ctx.strokeStyle = `rgba(255,179,71,${0.55 + urgency * 0.4})`;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([14, 10]);
+        ctx.beginPath();
+        ctx.moveTo(0, h.y);
+        ctx.lineTo(FIELD_WIDTH, h.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = `rgba(255,201,71,${0.6 + urgency * 0.4})`;
+        for (let i = 0; i < 5; i += 1) {
+          const cx = h.x + h.dir * (44 + i * 52);
+          ctx.beginPath();
+          ctx.moveTo(cx + h.dir * 11, h.y);
+          ctx.lineTo(cx - h.dir * 8, h.y - 9);
+          ctx.lineTo(cx - h.dir * 8, h.y + 9);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else {
+        // Speed streaks trailing the dash.
+        ctx.strokeStyle = 'rgba(255,179,71,0.55)';
+        ctx.lineWidth = 4;
+        for (const off of [-9, 0, 9]) {
+          ctx.beginPath();
+          ctx.moveTo(h.x - h.dir * 18, h.y + off);
+          ctx.lineTo(h.x - h.dir * (86 - Math.abs(off) * 3), h.y + off);
+          ctx.stroke();
+        }
+      }
+      // The lance itself: a long orange spear with a white-hot tip.
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.scale(h.dir, 1);
+      ctx.fillStyle = '#f97316';
+      ctx.strokeStyle = '#ffedd5';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(30, 0);
+      ctx.lineTo(2, -9);
+      ctx.lineTo(-22, -13);
+      ctx.lineTo(-13, 0);
+      ctx.lineTo(-22, 13);
+      ctx.lineTo(2, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(16, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     } else if (h.kind === 'ember') {
       const glow = ctx.createRadialGradient(h.x, h.y, 1, h.x, h.y, 17);
       glow.addColorStop(0, 'rgba(255,255,255,0.95)');
