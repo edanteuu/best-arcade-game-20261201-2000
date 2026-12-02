@@ -107,6 +107,22 @@ export function createAudioSynth() {
     tone(440, 0.1, 'square', 0.12, 880);
     tone(880, 0.16, 'square', 0.1, 1320);
   }
+  function playFever() {
+    tone(440, 0.1, 'triangle', 0.2, 660);
+    tone(660, 0.1, 'triangle', 0.2, 880);
+    tone(880, 0.18, 'triangle', 0.22, 1174.66);
+  }
+  function playMilestone() {
+    tone(783.99, 0.1, 'square', 0.12);
+    tone(1174.66, 0.16, 'square', 0.12);
+  }
+  function playObjective() {
+    tone(659.25, 0.09, 'sine', 0.2);
+    tone(987.77, 0.14, 'sine', 0.2);
+  }
+  function playLancerDash() {
+    tone(1800, 0.22, 'sawtooth', 0.05, 240);
+  }
   function playExtraLife() {
     tone(659.25, 0.1, 'triangle', 0.2);
     tone(987.77, 0.22, 'triangle', 0.2);
@@ -135,6 +151,7 @@ export function createAudioSynth() {
     playCatch, playCrystal, playNearMiss, playDeath, playBomb,
     playShieldHit, playWaveClear, playWarning, playLaser, playExtraLife,
     playBossFire, playBossDown, playOverdrive,
+    playFever, playMilestone, playObjective, playLancerDash,
     isMuted: () => muted,
   };
 }
