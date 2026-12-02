@@ -19,6 +19,11 @@ import {
   WARDEN_KILL_POINTS, WARDEN_NOVA_DAMAGE,
 } from './boss-warden.js';
 import { drawTitleScreen, drawPauseScreen, drawGameOverScreen } from './screens.js';
+import {
+  chargeForgeFever, updateForgeFever, drawForgeFeverGlow,
+  FEVER_CHARGE_RISK_SHARD, FEVER_CHARGE_CRYSTAL,
+} from './forge-fever.js';
+import { recordObjectiveEvent } from './wave-objectives.js';
 
 export const STEP = 1 / 60;
 export const SCREEN_TITLE = 'title';
@@ -28,7 +33,7 @@ export const SCREEN_OVER = 'gameover';
 
 export function createGameState(rng, audio) {
   const stars = [];
-  for (let i = 0; i < 260; i += 1) {
+  for (let i = 0; i < 340; i += 1) {
     stars.push({
       x: rng.range(0, FIELD_WIDTH),
       y: rng.range(0, FIELD_HEIGHT),
@@ -62,9 +67,13 @@ export function createGameState(rng, audio) {
     bombs: 1,
     magnetTimer: 0,
     nextExtraLifeAt: EXTRA_LIFE_EVERY,
-    stats: { shards: 0, bestCombo: 1, nearMisses: 0, riskShards: 0, wardensDown: 0 },
+    stats: { shards: 0, bestCombo: 1, nearMisses: 0, riskShards: 0, wardensDown: 0, objectivesDone: 0, fevers: 0 },
     boss: null,
     grazeStreak: 0,
+    milestoneTier: 0,
+    feverCharge: 0,
+    feverTimer: 0,
+    objective: null,
     scoreTable: [],
     initialsEntry: null,
     pattern: null,
@@ -97,9 +106,13 @@ export function resetRun(state) {
   state.bombs = 1;
   state.magnetTimer = 0;
   state.nextExtraLifeAt = EXTRA_LIFE_EVERY;
-  state.stats = { shards: 0, bestCombo: 1, nearMisses: 0, riskShards: 0, wardensDown: 0 };
+  state.stats = { shards: 0, bestCombo: 1, nearMisses: 0, riskShards: 0, wardensDown: 0, objectivesDone: 0, fevers: 0 };
   state.boss = null;
   state.grazeStreak = 0;
+  state.milestoneTier = 0;
+  state.feverCharge = 0;
+  state.feverTimer = 0;
+  state.objective = null;
   state.initialsEntry = null;
   state.waveDamaged = false;
   state.overdriveTimer = 0;
@@ -187,15 +200,24 @@ function collectPickup(state, item) {
   if (item.kind === 'shard') {
     awardShardCatch(state, item);
     spawnBurst(state, item.x, item.y, item.risk ? '#ffffff' : '#ffd94d', 12, 170, 3.5);
+    if (item.risk) chargeForgeFever(state, FEVER_CHARGE_RISK_SHARD, item.x, item.y);
+    recordObjectiveEvent(state, 'shards');
+    if (item.risk) recordObjectiveEvent(state, 'risk');
+    recordObjectiveEvent(state, 'chain', state.chain);
     if (state.boss && damageBossWarden(state, item.risk ? 3 : 1, item.x, item.y)) {
       awardWardenDown(state);
     }
   } else if (item.kind === 'crystal') {
     awardCrystal(state, item);
     spawnBurst(state, item.x, item.y, '#6df2ff', 16, 190, 4);
+    chargeForgeFever(state, FEVER_CHARGE_CRYSTAL, item.x, item.y);
+    recordObjectiveEvent(state, 'chain', state.chain);
     if (state.boss && damageBossWarden(state, 2, item.x, item.y)) {
       awardWardenDown(state);
     }
+  } else if (item.kind === 'fevercell') {
+    chargeForgeFever(state, 100, item.x, item.y);
+    spawnBurst(state, item.x, item.y, '#ff7f24', 20, 210, 4);
   } else if (item.kind === 'overdrive') {
     state.overdriveTimer = 8;
     spawnPopup(state, item.x, item.y - 16, 'OVERDRIVE x2', '#ff9f43', true);
@@ -256,6 +278,7 @@ export function stepGame(state, input, nowSeconds) {
 
   updateWaves(state, STEP);
   updateBossWarden(state, STEP);
+  updateForgeFever(state, STEP);
   state.overdriveTimer = Math.max(0, state.overdriveTimer - STEP);
   updatePlayer(state, input, STEP, nowSeconds);
   if (state.player.alive && (Math.abs(state.player.vx) > 60 || Math.abs(state.player.vy) > 60)) {
@@ -263,7 +286,7 @@ export function stepGame(state, input, nowSeconds) {
       x: state.player.x, y: state.player.y + 14,
       vx: state.rng.range(-14, 14), vy: state.rng.range(30, 70),
       life: 0.3, maxLife: 0.3,
-      color: state.overdriveTimer > 0 ? '#ff9f43' : '#22d3ee',
+      color: state.feverTimer > 0 ? '#ff7f24' : (state.overdriveTimer > 0 ? '#ff9f43' : '#22d3ee'),
       size: state.rng.range(1.6, 3),
     });
   }
@@ -294,6 +317,7 @@ export function stepGame(state, input, nowSeconds) {
     }
     if (hazardNearMiss(state, h)) {
       awardNearMiss(state, state.player.x, state.player.y);
+      recordObjectiveEvent(state, 'grazes');
     }
   }
   state.hazards = state.hazards.filter((h) => !h.dead);
@@ -318,6 +342,26 @@ function drawStarfield(ctx, state) {
   nebula3.addColorStop(1, 'rgba(190,24,93,0)');
   ctx.fillStyle = nebula3;
   ctx.fillRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
+  // Painterly nebula bands sweeping the yard: broad translucent strokes
+  // in forge orange, violet and teal give the field a signature sky
+  // instead of flat black, while staying dark behind the threats.
+  const bands = [
+    { y: 210, color: 'rgba(255,127,36,0.07)', width: 90, slope: -0.16 },
+    { y: 430, color: 'rgba(139,92,246,0.08)', width: 120, slope: 0.1 },
+    { y: 640, color: 'rgba(34,211,238,0.06)', width: 80, slope: -0.08 },
+  ];
+  for (const band of bands) {
+    ctx.save();
+    ctx.translate(640, band.y);
+    ctx.rotate(band.slope);
+    const bandGrad = ctx.createLinearGradient(0, -band.width, 0, band.width);
+    bandGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    bandGrad.addColorStop(0.5, band.color);
+    bandGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bandGrad;
+    ctx.fillRect(-900, -band.width, 1800, band.width * 2);
+    ctx.restore();
+  }
   // The distant forge ring: the signature silhouette of the salvage yard.
   ctx.strokeStyle = 'rgba(251,146,60,0.14)';
   ctx.lineWidth = 10;
@@ -371,6 +415,7 @@ export function drawGame(ctx, state) {
   }
   drawHazards(ctx, state);
   drawBossWarden(ctx, state);
+  drawForgeFeverGlow(ctx, state);
   drawPlayerDrone(ctx, state);
   if (state.novaRing) {
     ctx.strokeStyle = `rgba(251,146,60,${Math.max(0, state.novaRing.alpha)})`;
@@ -386,6 +431,12 @@ export function drawGame(ctx, state) {
   }
   drawParticles(ctx, state);
   drawPopups(ctx, state);
+  // A soft vignette pulls the eye to the centre of the field.
+  const vignette = ctx.createRadialGradient(640, 400, 420, 640, 400, 880);
+  vignette.addColorStop(0, 'rgba(0,0,0,0)');
+  vignette.addColorStop(1, 'rgba(2,3,12,0.42)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
   ctx.restore();
   if (state.flash > 0) {
     ctx.fillStyle = `rgba(255,240,220,${state.flash * 0.55})`;
