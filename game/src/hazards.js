@@ -1,10 +1,14 @@
-// The eight hazard types and how each one moves, threatens and is drawn:
-// drifting debris, pulse mines, hunter drones, splitter asteroids, laser
-// sentries, rail lancers that telegraph a lane then dash across it,
-// gravity vortices and the Forge Warden's ember shots. Every hazard
-// carries the death-cause label shown when it kills the player, so every
-// death has a clear reason. Rocks are drawn as filled, faceted bodies
-// with craters and rim light so the nearest threat reads at a glance.
+// The eleven hazard types and how each one moves, threatens and is
+// drawn: drifting debris, pulse mines, hunter drones, splitter
+// asteroids, laser sentries, rail lancers that telegraph a lane then
+// dash across it, gravity vortices, the Forge Warden's ember shots,
+// ember wisps that orbit the drone then dive, anvil droppers that paint
+// a shadow then drop their anvil, and shard mimics that wear a shard's
+// face until they flash red and lunge. Every hazard carries the
+// death-cause label shown when it kills the player, so every death has
+// a clear reason. Sprites are drawn large and filled - magenta and red
+// bodies with white-hot cores over the dark forge - so the nearest
+// threat reads at a glance.
 
 import { FIELD_WIDTH, FIELD_HEIGHT } from './input.js';
 import { spawnBurst } from './particles.js';
@@ -18,8 +22,16 @@ export const DEATH_CAUSES = {
   lancer: 'LANCER DASH',
   vortex: 'VORTEX CRUSH',
   ember: 'WARDEN EMBER',
+  wisp: 'EMBER WISP',
+  anvil: 'ANVIL DROP',
+  mimic: 'SHARD MIMIC',
   warden: 'WARDEN CORE',
 };
+
+export const HAZARD_KINDS = [
+  'debris', 'mine', 'hunter', 'splitter', 'sentry', 'lancer',
+  'vortex', 'ember', 'wisp', 'anvil', 'mimic',
+];
 
 function rockShape(rng, radius) {
   const points = [];
@@ -33,11 +45,11 @@ function rockShape(rng, radius) {
 
 export function spawnDebris(state, speedScale, x, y, small) {
   const rng = state.rng;
-  const r = small ? rng.range(11, 15) : rng.range(20, 31);
+  const r = small ? rng.range(13, 18) : rng.range(24, 37);
   state.hazards.push({
     kind: 'debris',
     x: x ?? rng.range(40, FIELD_WIDTH - 40),
-    y: y ?? -30,
+    y: y ?? -36,
     vx: rng.range(-36, 36),
     vy: rng.range(95, 165) * speedScale * (small ? 1.5 : 1),
     r,
@@ -57,8 +69,8 @@ export function spawnMine(state, speedScale) {
     y: rng.range(150, 420),
     vx: rng.range(-14, 14),
     vy: rng.range(10, 26) * speedScale,
-    r: 15,
-    blastRadius: 74,
+    r: 18,
+    blastRadius: 88,
     pulse: rng.range(0, Math.PI * 2),
     age: 0,
     nearMissed: false,
@@ -70,11 +82,11 @@ export function spawnHunter(state, speedScale) {
   const fromLeft = rng.chance(0.5);
   state.hazards.push({
     kind: 'hunter',
-    x: fromLeft ? -24 : FIELD_WIDTH + 24,
+    x: fromLeft ? -28 : FIELD_WIDTH + 28,
     y: rng.range(140, 420),
     vx: 0,
     vy: 0,
-    r: 19,
+    r: 23,
     speed: rng.range(128, 158) * Math.min(1.5, speedScale),
     age: 0,
     nearMissed: false,
@@ -83,11 +95,11 @@ export function spawnHunter(state, speedScale) {
 
 export function spawnSplitter(state, speedScale) {
   const rng = state.rng;
-  const r = rng.range(34, 44);
+  const r = rng.range(41, 53);
   state.hazards.push({
     kind: 'splitter',
     x: rng.range(80, FIELD_WIDTH - 80),
-    y: -40,
+    y: -48,
     vx: rng.range(-22, 22),
     vy: rng.range(70, 100) * speedScale,
     r,
@@ -108,7 +120,7 @@ export function spawnSentry(state) {
     y: 118,
     vx: rng.range(40, 70) * (rng.chance(0.5) ? -1 : 1),
     vy: 0,
-    r: 21,
+    r: 25,
     phase: 'aim',
     phaseTimer: 1.3,
     lockX: 0,
@@ -125,8 +137,8 @@ export function spawnVortex(state) {
     y: rng.range(240, 520),
     vx: rng.range(-12, 12),
     vy: rng.range(4, 10),
-    r: 30,
-    pullRadius: 280,
+    r: 36,
+    pullRadius: 300,
     pullStrength: 260,
     spin: 0,
     age: 0,
@@ -143,11 +155,11 @@ export function spawnLancer(state, speedScale) {
   const fromLeft = rng.chance(0.5);
   state.hazards.push({
     kind: 'lancer',
-    x: fromLeft ? 26 : FIELD_WIDTH - 26,
+    x: fromLeft ? 30 : FIELD_WIDTH - 30,
     y: rng.range(190, 620),
     vx: 0,
     vy: 0,
-    r: 16,
+    r: 19,
     dir: fromLeft ? 1 : -1,
     phase: 'telegraph',
     phaseTimer: 0.9,
@@ -161,7 +173,80 @@ export function spawnEmber(state, x, y, vx, vy) {
   state.hazards.push({
     kind: 'ember',
     x, y, vx, vy,
-    r: 8,
+    r: 10,
+    age: 0,
+    nearMissed: false,
+  });
+}
+
+// The ember wisp: a living coal that circles the drone at arm's length
+// for two seconds - close enough to tempt a graze - then dives straight
+// at where the drone was when the orbit ended. Break the circle early
+// or be gone when it dives.
+export function spawnWisp(state, speedScale) {
+  const rng = state.rng;
+  const fromLeft = rng.chance(0.5);
+  state.hazards.push({
+    kind: 'wisp',
+    x: fromLeft ? -24 : FIELD_WIDTH + 24,
+    y: rng.range(180, 380),
+    vx: 0,
+    vy: 0,
+    r: 15,
+    phase: 'orbit',
+    orbitTimer: rng.range(1.9, 2.5),
+    orbitAngle: rng.range(0, Math.PI * 2),
+    orbitRadius: rng.range(115, 140),
+    diveSpeed: Math.min(520, 430 * speedScale),
+    diveLife: 0,
+    flicker: rng.range(0, Math.PI * 2),
+    age: 0,
+    nearMissed: false,
+  });
+}
+
+// The anvil dropper: it hauls an anvil to a point above the drone's
+// neighbourhood, paints the anvil's shadow on the field with a shrinking
+// warning ring, then lets go. The shadow is the contract: it never
+// moves once painted, so standing in it is always a choice.
+export function spawnAnvil(state, speedScale, aimX, aimY) {
+  const rng = state.rng;
+  const p = state.player;
+  const targetX = Math.max(60, Math.min(FIELD_WIDTH - 60, aimX ?? (p.x + rng.range(-170, 170))));
+  const targetY = Math.max(180, Math.min(FIELD_HEIGHT - 60, aimY ?? (p.y + rng.range(-50, 50))));
+  state.hazards.push({
+    kind: 'anvil',
+    x: targetX,
+    y: 118,
+    vx: 0,
+    vy: 0,
+    r: 23,
+    phase: 'aim',
+    phaseTimer: 1.05,
+    targetX,
+    targetY,
+    dropSpeed: Math.min(880, 740 * speedScale),
+    age: 0,
+    nearMissed: false,
+  });
+}
+
+// The shard mimic: it falls wearing a star-shard's copper face, cracked
+// just enough to reward a second look. Drift within reach and it stops,
+// flashes red for a heartbeat, then lunges. Greed is its hunting call.
+export function spawnMimic(state, speedScale) {
+  const rng = state.rng;
+  state.hazards.push({
+    kind: 'mimic',
+    x: rng.range(60, FIELD_WIDTH - 60),
+    y: -28,
+    vx: rng.range(-14, 14),
+    vy: rng.range(115, 150) * speedScale,
+    r: 17,
+    phase: 'drift',
+    warnTimer: 0,
+    lungeLife: 0,
+    sparkle: rng.range(0, Math.PI * 2),
     age: 0,
     nearMissed: false,
   });
@@ -247,6 +332,99 @@ export function updateHazards(state, dt, speedScale) {
     } else if (h.kind === 'ember') {
       h.x += h.vx * dt;
       h.y += h.vy * dt;
+    } else if (h.kind === 'wisp') {
+      h.flicker += dt * 11;
+      if (h.phase === 'orbit') {
+        h.orbitAngle += dt * 2.5;
+        h.orbitTimer -= dt;
+        const orbitX = p.x + Math.cos(h.orbitAngle) * h.orbitRadius;
+        const orbitY = p.y + Math.sin(h.orbitAngle) * h.orbitRadius * 0.72;
+        const dx = orbitX - h.x;
+        const dy = orbitY - h.y;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        const speed = Math.min(340, dist * 5.2);
+        h.vx = (dx / dist) * speed;
+        h.vy = (dy / dist) * speed;
+        h.x += h.vx * dt;
+        h.y += h.vy * dt;
+        if (h.orbitTimer <= 0 && p.alive) {
+          h.phase = 'dive';
+          h.diveLife = 2.4;
+          const aimX = p.x - h.x;
+          const aimY = p.y - h.y;
+          const aimDist = Math.max(1, Math.hypot(aimX, aimY));
+          h.vx = (aimX / aimDist) * h.diveSpeed;
+          h.vy = (aimY / aimDist) * h.diveSpeed;
+          state.audio.playLancerDash();
+        }
+      } else {
+        h.diveLife -= dt;
+        h.x += h.vx * dt;
+        h.y += h.vy * dt;
+        if (h.diveLife <= 0) h.dead = true;
+      }
+    } else if (h.kind === 'anvil') {
+      if (h.phase === 'aim') {
+        h.phaseTimer -= dt;
+        h.x += (h.targetX - h.x) * Math.min(1, dt * 6);
+        if (h.phaseTimer <= 0) {
+          h.phase = 'drop';
+          h.vy = h.dropSpeed;
+          state.audio.playLancerDash();
+        }
+      } else {
+        h.y += h.vy * dt;
+        if (h.y >= h.targetY) {
+          h.dead = true;
+          spawnBurst(state, h.targetX, h.targetY, '#fbbf24', 20, 240, 4.5);
+          spawnBurst(state, h.targetX, h.targetY, '#ff7f24', 12, 150, 3.5);
+          state.audio.playBomb();
+        }
+      }
+    } else if (h.kind === 'mimic') {
+      h.sparkle += dt * 6;
+      if (h.phase === 'drift') {
+        h.x += h.vx * dt;
+        h.y += h.vy * dt;
+        const dist = Math.hypot(p.x - h.x, p.y - h.y);
+        if (p.alive && dist < 145) {
+          h.phase = 'warn';
+          h.warnTimer = 0.35;
+          h.vx = 0;
+          h.vy = 0;
+          state.audio.playWarning();
+        }
+      } else if (h.phase === 'warn') {
+        h.warnTimer -= dt;
+        if (h.warnTimer <= 0 && p.alive) {
+          h.phase = 'lunge';
+          h.lungeLife = 2.6;
+          const dx = p.x - h.x;
+          const dy = p.y - h.y;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          h.vx = (dx / dist) * 405;
+          h.vy = (dy / dist) * 405;
+          state.audio.playLancerDash();
+        }
+      } else {
+        h.lungeLife -= dt;
+        if (h.lungeLife > 1.9 && p.alive) {
+          // A short homing bend, then it commits to its line.
+          const dx = p.x - h.x;
+          const dy = p.y - h.y;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          h.vx += (dx / dist) * 260 * dt;
+          h.vy += (dy / dist) * 260 * dt;
+          const sp = Math.hypot(h.vx, h.vy);
+          if (sp > 405) {
+            h.vx = (h.vx / sp) * 405;
+            h.vy = (h.vy / sp) * 405;
+          }
+        }
+        h.x += h.vx * dt;
+        h.y += h.vy * dt;
+        if (h.lungeLife <= 0) h.dead = true;
+      }
     } else if (h.kind === 'vortex') {
       h.x += h.vx * dt;
       h.y += h.vy * dt;
@@ -262,7 +440,7 @@ export function updateHazards(state, dt, speedScale) {
     }
   }
   for (const h of spawned) splitAsteroid(state, h, speedScale);
-  state.hazards = state.hazards.filter((h) => !h.dead && h.y < FIELD_HEIGHT + 60 && h.x > -80 && h.x < FIELD_WIDTH + 80);
+  state.hazards = state.hazards.filter((h) => !h.dead && h.y < FIELD_HEIGHT + 60 && h.x > -90 && h.x < FIELD_WIDTH + 90);
 }
 
 export function hazardHitsPlayer(state, h) {
@@ -271,6 +449,11 @@ export function hazardHitsPlayer(state, h) {
   if (h.kind === 'sentry') {
     if (h.phase !== 'fire') return false;
     return Math.abs(p.x - h.lockX) < 20 && p.y > h.y + 10;
+  }
+  if (h.kind === 'anvil' && h.phase === 'aim') {
+    // Only the falling anvil kills; the shadow is a warning, and the
+    // hauled anvil at the top of the field is out of the flight path.
+    return Math.hypot(p.x - h.x, p.y - h.y) < h.r * 0.7 + p.r * 0.6;
   }
   const dist = Math.hypot(p.x - h.x, p.y - h.y);
   if (h.kind === 'vortex') return dist < h.r * 0.72 + p.r * 0.6;
@@ -281,6 +464,8 @@ export function hazardNearMiss(state, h) {
   const p = state.player;
   if (!p.alive || h.nearMissed || h.kind === 'sentry' || h.kind === 'vortex') return false;
   if (h.kind === 'lancer' && h.phase === 'telegraph') return false;
+  if (h.kind === 'anvil' && h.phase === 'aim') return false;
+  if (h.kind === 'mimic' && h.phase !== 'lunge') return false;
   const dist = Math.hypot(p.x - h.x, p.y - h.y);
   const touch = h.r * 0.82 + p.r * 0.72;
   if (dist > touch && dist < touch + 20) {
@@ -356,6 +541,35 @@ function drawRock(ctx, h, fill, stroke) {
   ctx.restore();
 }
 
+function drawAnvilBody(ctx, x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#3f2a1e';
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-26, -8);
+  ctx.lineTo(10, -8);
+  ctx.lineTo(26, -2);
+  ctx.lineTo(10, 3);
+  ctx.lineTo(6, 3);
+  ctx.lineTo(8, 12);
+  ctx.lineTo(14, 16);
+  ctx.lineTo(-14, 16);
+  ctx.lineTo(-8, 12);
+  ctx.lineTo(-6, 3);
+  ctx.lineTo(-26, 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(2, 2, 3.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawHazards(ctx, state) {
   for (const h of state.hazards) {
     if (h.kind === 'debris') {
@@ -378,7 +592,6 @@ export function drawHazards(ctx, state) {
       ctx.arc(h.x, h.y, h.blastRadius, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-      // Expanding pulse ring rolling out from the orb.
       const ringPhase = (h.pulse * 0.28) % 1;
       ctx.strokeStyle = `rgba(255,143,165,${0.55 * (1 - ringPhase)})`;
       ctx.lineWidth = 3;
@@ -394,7 +607,7 @@ export function drawHazards(ctx, state) {
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(h.x, h.y, 4.5 + pulse * 2, 0, Math.PI * 2);
+      ctx.arc(h.x, h.y, 5.4 + pulse * 2.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#ff8fa5';
       ctx.lineWidth = 3;
@@ -402,7 +615,7 @@ export function drawHazards(ctx, state) {
         const a = (i / 6) * Math.PI * 2 + h.pulse * 0.15;
         ctx.beginPath();
         ctx.moveTo(h.x + Math.cos(a) * h.r, h.y + Math.sin(a) * h.r);
-        ctx.lineTo(h.x + Math.cos(a) * (h.r + 8), h.y + Math.sin(a) * (h.r + 8));
+        ctx.lineTo(h.x + Math.cos(a) * (h.r + 10), h.y + Math.sin(a) * (h.r + 10));
         ctx.stroke();
       }
     } else if (h.kind === 'hunter') {
@@ -414,16 +627,16 @@ export function drawHazards(ctx, state) {
       ctx.strokeStyle = '#ffd6de';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(24, 0);
-      ctx.lineTo(-15, -14);
-      ctx.lineTo(-7, 0);
-      ctx.lineTo(-15, 14);
+      ctx.moveTo(29, 0);
+      ctx.lineTo(-18, -17);
+      ctx.lineTo(-8, 0);
+      ctx.lineTo(-18, 17);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(6, 0, 4.2, 0, Math.PI * 2);
+      ctx.arc(7, 0, 5, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     } else if (h.kind === 'sentry') {
@@ -447,28 +660,25 @@ export function drawHazards(ctx, state) {
       ctx.fillStyle = '#7c3aed';
       ctx.strokeStyle = '#ddd6fe';
       ctx.lineWidth = 2;
-      // Ringed turret housing around the emitter dome.
       ctx.beginPath();
-      ctx.arc(h.x, h.y + 2, h.r + 7, 0, Math.PI * 2);
+      ctx.arc(h.x, h.y + 2, h.r + 8, 0, Math.PI * 2);
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(h.x, h.y, h.r, Math.PI, 0);
-      ctx.lineTo(h.x + h.r, h.y + 8);
-      ctx.lineTo(h.x - h.r, h.y + 8);
+      ctx.lineTo(h.x + h.r, h.y + 10);
+      ctx.lineTo(h.x - h.r, h.y + 10);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = h.phase === 'fire' ? '#ffffff' : '#ff4d6d';
       ctx.beginPath();
-      ctx.arc(h.x, h.y + 6, 5, 0, Math.PI * 2);
+      ctx.arc(h.x, h.y + 7, 6, 0, Math.PI * 2);
       ctx.fill();
     } else if (h.kind === 'lancer') {
       if (h.phase === 'telegraph') {
-        // The painted lane: a dashed warning band with chevrons pointing
-        // along the coming dash, brightening as the launch nears.
         const urgency = 1 - Math.max(0, h.phaseTimer) / 0.9;
         ctx.fillStyle = `rgba(255,127,36,${0.1 + urgency * 0.14})`;
-        ctx.fillRect(0, h.y - 17, FIELD_WIDTH, 34);
+        ctx.fillRect(0, h.y - 20, FIELD_WIDTH, 40);
         ctx.strokeStyle = `rgba(255,179,71,${0.55 + urgency * 0.4})`;
         ctx.lineWidth = 2.5;
         ctx.setLineDash([14, 10]);
@@ -479,26 +689,24 @@ export function drawHazards(ctx, state) {
         ctx.setLineDash([]);
         ctx.fillStyle = `rgba(255,201,71,${0.6 + urgency * 0.4})`;
         for (let i = 0; i < 5; i += 1) {
-          const cx = h.x + h.dir * (44 + i * 52);
+          const cx = h.x + h.dir * (48 + i * 56);
           ctx.beginPath();
-          ctx.moveTo(cx + h.dir * 11, h.y);
-          ctx.lineTo(cx - h.dir * 8, h.y - 9);
-          ctx.lineTo(cx - h.dir * 8, h.y + 9);
+          ctx.moveTo(cx + h.dir * 13, h.y);
+          ctx.lineTo(cx - h.dir * 9, h.y - 11);
+          ctx.lineTo(cx - h.dir * 9, h.y + 11);
           ctx.closePath();
           ctx.fill();
         }
       } else {
-        // Speed streaks trailing the dash.
         ctx.strokeStyle = 'rgba(255,179,71,0.55)';
         ctx.lineWidth = 4;
-        for (const off of [-9, 0, 9]) {
+        for (const off of [-11, 0, 11]) {
           ctx.beginPath();
-          ctx.moveTo(h.x - h.dir * 18, h.y + off);
-          ctx.lineTo(h.x - h.dir * (86 - Math.abs(off) * 3), h.y + off);
+          ctx.moveTo(h.x - h.dir * 22, h.y + off);
+          ctx.lineTo(h.x - h.dir * (100 - Math.abs(off) * 3), h.y + off);
           ctx.stroke();
         }
       }
-      // The lance itself: a long orange spear with a white-hot tip.
       ctx.save();
       ctx.translate(h.x, h.y);
       ctx.scale(h.dir, 1);
@@ -506,34 +714,171 @@ export function drawHazards(ctx, state) {
       ctx.strokeStyle = '#ffedd5';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(30, 0);
-      ctx.lineTo(2, -9);
-      ctx.lineTo(-22, -13);
-      ctx.lineTo(-13, 0);
-      ctx.lineTo(-22, 13);
-      ctx.lineTo(2, 9);
+      ctx.moveTo(36, 0);
+      ctx.lineTo(2, -11);
+      ctx.lineTo(-26, -16);
+      ctx.lineTo(-16, 0);
+      ctx.lineTo(-26, 16);
+      ctx.lineTo(2, 11);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(16, 0, 4.5, 0, Math.PI * 2);
+      ctx.arc(19, 0, 5.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     } else if (h.kind === 'ember') {
-      const glow = ctx.createRadialGradient(h.x, h.y, 1, h.x, h.y, 17);
+      const glow = ctx.createRadialGradient(h.x, h.y, 1, h.x, h.y, 20);
       glow.addColorStop(0, 'rgba(255,255,255,0.95)');
       glow.addColorStop(0.35, 'rgba(255,201,71,0.9)');
       glow.addColorStop(0.7, 'rgba(251,146,60,0.55)');
       glow.addColorStop(1, 'rgba(251,146,60,0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(h.x, h.y, 17, 0, Math.PI * 2);
+      ctx.arc(h.x, h.y, 20, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#fff7e0';
       ctx.beginPath();
-      ctx.arc(h.x, h.y, 4.6, 0, Math.PI * 2);
+      ctx.arc(h.x, h.y, 5.5, 0, Math.PI * 2);
       ctx.fill();
+    } else if (h.kind === 'wisp') {
+      // A living coal: flame body, white-hot heart, and in orbit a faint
+      // ring showing the circle it is about to break.
+      if (h.phase === 'orbit' && state.player.alive) {
+        ctx.strokeStyle = 'rgba(255,127,36,0.28)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 8]);
+        ctx.beginPath();
+        ctx.ellipse(state.player.x, state.player.y, h.orbitRadius, h.orbitRadius * 0.72, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      const flicker = 1 + Math.sin(h.flicker) * 0.16;
+      const glow = ctx.createRadialGradient(h.x, h.y, 2, h.x, h.y, 34 * flicker);
+      glow.addColorStop(0, 'rgba(255,255,255,0.9)');
+      glow.addColorStop(0.3, 'rgba(255,170,60,0.85)');
+      glow.addColorStop(0.65, 'rgba(255,80,40,0.5)');
+      glow.addColorStop(1, 'rgba(255,80,40,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 34 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.scale(flicker, flicker);
+      ctx.fillStyle = h.phase === 'dive' ? '#ff3355' : '#ff7f24';
+      ctx.strokeStyle = '#ffe3b3';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -17);
+      ctx.quadraticCurveTo(11, -3, 8, 8);
+      ctx.quadraticCurveTo(5, 16, 0, 16);
+      ctx.quadraticCurveTo(-5, 16, -8, 8);
+      ctx.quadraticCurveTo(-11, -3, 0, -17);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 3, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (h.kind === 'anvil') {
+      if (h.phase === 'aim') {
+        // The painted shadow: a dark ellipse under the drop point with a
+        // warning ring shrinking onto it as the release nears.
+        const urgency = 1 - Math.max(0, h.phaseTimer) / 1.05;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.beginPath();
+        ctx.ellipse(h.targetX, h.targetY + 10, 34, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(251,191,36,${0.55 + urgency * 0.45})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(h.targetX, h.targetY, 58 - urgency * 26, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(251,191,36,0.5)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 7]);
+        ctx.beginPath();
+        ctx.moveTo(h.x, h.y + 16);
+        ctx.lineTo(h.targetX, h.targetY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        drawAnvilBody(ctx, h.x, h.y, 1);
+      } else {
+        ctx.strokeStyle = 'rgba(251,191,36,0.5)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(h.x, h.y - 70);
+        ctx.lineTo(h.x, h.y - 14);
+        ctx.stroke();
+        drawAnvilBody(ctx, h.x, h.y, 1.15);
+      }
+    } else if (h.kind === 'mimic') {
+      // A shard's copper face with a telltale crack; in the warn heartbeat
+      // it flashes red and opens its eye.
+      const warning = h.phase === 'warn';
+      const flash = warning && Math.floor(state.time * 14) % 2 === 0;
+      const pulse = 1 + Math.sin(h.sparkle) * 0.1;
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.scale(pulse, pulse);
+      ctx.rotate(Math.sin(h.sparkle * 0.5) * 0.25);
+      const grad = ctx.createLinearGradient(0, -22, 0, 22);
+      if (flash) {
+        grad.addColorStop(0, '#ff3355');
+        grad.addColorStop(1, '#7f1d2d');
+      } else {
+        grad.addColorStop(0, '#ffd94d');
+        grad.addColorStop(0.55, '#d97706');
+        grad.addColorStop(1, '#92400e');
+      }
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = warning ? '#ffd6de' : '#fff3b0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -22);
+      ctx.lineTo(7, -7);
+      ctx.lineTo(22, 0);
+      ctx.lineTo(7, 7);
+      ctx.lineTo(0, 22);
+      ctx.lineTo(-7, 7);
+      ctx.lineTo(-22, 0);
+      ctx.lineTo(-7, -7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(60,20,4,0.8)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-8, -12);
+      ctx.lineTo(-2, -2);
+      ctx.lineTo(-9, 6);
+      ctx.stroke();
+      if (warning || h.phase === 'lunge') {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ff3355';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#fff8d6';
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      if (warning) {
+        ctx.strokeStyle = 'rgba(255,51,85,0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 30, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (h.kind === 'vortex') {
       ctx.strokeStyle = 'rgba(167,139,250,0.28)';
       ctx.lineWidth = 2;
@@ -544,17 +889,16 @@ export function drawHazards(ctx, state) {
         ctx.strokeStyle = ring === 0 ? '#c4b5fd' : 'rgba(167,139,250,0.7)';
         ctx.lineWidth = 3 - ring * 0.6;
         ctx.beginPath();
-        ctx.arc(h.x, h.y, h.r - ring * 7, h.spin + ring * 1.3, h.spin + ring * 1.3 + Math.PI * 1.45);
+        ctx.arc(h.x, h.y, h.r - ring * 8, h.spin + ring * 1.3, h.spin + ring * 1.3 + Math.PI * 1.45);
         ctx.stroke();
       }
-      // Spiral arms winding into the core.
       ctx.strokeStyle = 'rgba(221,214,254,0.85)';
       ctx.lineWidth = 2.5;
       for (let arm = 0; arm < 2; arm += 1) {
         ctx.beginPath();
         for (let t = 0; t <= 1.001; t += 0.08) {
           const angle = h.spin * 1.4 + arm * Math.PI + t * Math.PI * 2.4;
-          const radius = 8 + t * (h.r + 16);
+          const radius = 9 + t * (h.r + 18);
           const px = h.x + Math.cos(angle) * radius;
           const py = h.y + Math.sin(angle) * radius;
           if (t === 0) ctx.moveTo(px, py);
@@ -564,7 +908,11 @@ export function drawHazards(ctx, state) {
       }
       ctx.fillStyle = '#1e1033';
       ctx.beginPath();
-      ctx.arc(h.x, h.y, 9, 0, Math.PI * 2);
+      ctx.arc(h.x, h.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 3, 0, Math.PI * 2);
       ctx.fill();
     }
   }
