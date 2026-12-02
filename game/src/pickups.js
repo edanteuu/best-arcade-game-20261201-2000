@@ -1,17 +1,27 @@
-// Pickups that fall through the field: gold star-shards (the score), combo
-// crystals, shield rings, magnets, nova bombs and overdrive cores that
-// double every point for eight seconds. A shard that spawns close to a
-// hazard is a white-hot risk shard worth triple. The magnet bends nearby
-// shards toward the drone; vortices drag shards too.
+// Pickups that fall through the field: copper-gold star-shards (the
+// score), combo crystals, shield rings, magnets, nova bombs, overdrive
+// cores that double every point for eight seconds, fever cells that
+// ignite Forge Fever, time dilators that slow every hazard to half
+// speed for five seconds, and shard crowns that triple the next ten
+// shards. A shard that spawns close to a hazard is a white-hot risk
+// shard worth triple. The magnet bends nearby shards toward the drone;
+// vortices drag shards too.
 
 import { FIELD_WIDTH, FIELD_HEIGHT } from './input.js';
+import { catchRadiusBonus, magnetRadius, hasContract } from './salvage-contracts.js';
 
-export const PICKUP_KINDS = ['shard', 'crystal', 'shield', 'magnet', 'bomb', 'overdrive', 'fevercell'];
+export const PICKUP_KINDS = [
+  'shard', 'crystal', 'shield', 'magnet', 'bomb', 'overdrive', 'fevercell', 'dilator', 'crown',
+];
+
+export const SPECIAL_PICKUP_KINDS = [
+  'crystal', 'shield', 'magnet', 'bomb', 'overdrive', 'fevercell', 'dilator', 'crown',
+];
 
 export function spawnShard(state, speedScale, forceRisk) {
   const rng = state.rng;
   let x = rng.range(40, FIELD_WIDTH - 40);
-  let y = -24;
+  let y = -28;
   let risk = false;
   if (forceRisk && state.hazards.length > 0) {
     const near = state.hazards[rng.int(0, state.hazards.length - 1)];
@@ -29,7 +39,7 @@ export function spawnShard(state, speedScale, forceRisk) {
     x, y,
     vx: rng.range(-16, 16),
     vy: rng.range(120, 175) * speedScale,
-    r: 14,
+    r: 17,
     risk,
     age: 0,
     sparkle: rng.range(0, Math.PI * 2),
@@ -41,10 +51,10 @@ export function spawnSpecialPickup(state, kind, speedScale) {
   state.pickups.push({
     kind,
     x: rng.range(60, FIELD_WIDTH - 60),
-    y: -26,
+    y: -30,
     vx: rng.range(-12, 12),
     vy: rng.range(95, 130) * speedScale,
-    r: 14,
+    r: 17,
     risk: false,
     age: 0,
     sparkle: rng.range(0, Math.PI * 2),
@@ -75,9 +85,20 @@ export function updatePickups(state, dt) {
         const dx = p.x - item.x;
         const dy = p.y - item.y;
         const dist = Math.hypot(dx, dy);
-        if (dist > 1 && dist < 240) {
+        const radius = magnetRadius(state);
+        if (dist > 1 && dist < radius) {
           item.x += (dx / dist) * 320 * dt;
           item.y += (dy / dist) * 320 * dt;
+        }
+      } else if (hasContract(state, 'greedy-magnet') && p.alive) {
+        // Greedy Magnet never fully sleeps: shards within reach always
+        // lean toward the drone, magnet pickup or not.
+        const dx = p.x - item.x;
+        const dy = p.y - item.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1 && dist < 210) {
+          item.x += (dx / dist) * 70 * dt;
+          item.y += (dy / dist) * 70 * dt;
         }
       }
       for (const h of state.hazards) {
@@ -103,59 +124,73 @@ export function updatePickups(state, dt) {
 export function pickupTouchesPlayer(state, item) {
   const p = state.player;
   if (!p.alive) return false;
-  return Math.hypot(p.x - item.x, p.y - item.y) < item.r + p.r + 6;
+  return Math.hypot(p.x - item.x, p.y - item.y) < item.r + p.r + 6 + catchRadiusBonus(state);
 }
 
 function drawShard(ctx, item, time) {
-  const glow = ctx.createRadialGradient(item.x, item.y, 2, item.x, item.y, 30);
-  glow.addColorStop(0, item.risk ? 'rgba(255,255,255,0.5)' : 'rgba(255,217,77,0.45)');
-  glow.addColorStop(1, 'rgba(255,217,77,0)');
+  const glow = ctx.createRadialGradient(item.x, item.y, 2, item.x, item.y, 36);
+  glow.addColorStop(0, item.risk ? 'rgba(255,255,255,0.5)' : 'rgba(255,190,80,0.45)');
+  glow.addColorStop(1, 'rgba(255,160,60,0)');
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(item.x, item.y, 30, 0, Math.PI * 2);
+  ctx.arc(item.x, item.y, 36, 0, Math.PI * 2);
   ctx.fill();
   const pulse = 1 + Math.sin(item.sparkle) * 0.12;
   ctx.save();
   ctx.translate(item.x, item.y);
   ctx.scale(pulse, pulse);
   ctx.rotate(Math.sin(item.sparkle * 0.5) * 0.25);
-  ctx.fillStyle = item.risk ? '#ffffff' : '#ffd94d';
+  // Copper-gold faceted gem: a hot gold crown shading down to deep
+  // copper, the forge's own metal, against the charcoal-plum field.
+  const grad = ctx.createLinearGradient(0, -23, 0, 23);
+  if (item.risk) {
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.55, '#ffe9a8');
+    grad.addColorStop(1, '#ffb84d');
+  } else {
+    grad.addColorStop(0, '#ffe066');
+    grad.addColorStop(0.5, '#f59e0b');
+    grad.addColorStop(1, '#b45309');
+  }
+  ctx.fillStyle = grad;
   ctx.strokeStyle = item.risk ? '#ffb84d' : '#fff3b0';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(0, -19);
-  ctx.lineTo(6, -6);
-  ctx.lineTo(19, 0);
-  ctx.lineTo(6, 6);
-  ctx.lineTo(0, 19);
-  ctx.lineTo(-6, 6);
-  ctx.lineTo(-19, 0);
-  ctx.lineTo(-6, -6);
+  ctx.moveTo(0, -23);
+  ctx.lineTo(7, -7);
+  ctx.lineTo(23, 0);
+  ctx.lineTo(7, 7);
+  ctx.lineTo(0, 23);
+  ctx.lineTo(-7, 7);
+  ctx.lineTo(-23, 0);
+  ctx.lineTo(-7, -7);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = item.risk ? '#ffd94d' : '#fff8d6';
   ctx.beginPath();
-  ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
+  ctx.arc(0, 0, 4, 0, Math.PI * 2);
   ctx.fill();
-  // Facet lines make the shard read as a cut gem, not a flat star.
-  ctx.strokeStyle = 'rgba(146,90,0,0.55)';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(120,53,4,0.6)';
+  ctx.lineWidth = 1.3;
   ctx.beginPath();
-  ctx.moveTo(0, -19);
-  ctx.lineTo(0, 19);
-  ctx.moveTo(-19, 0);
-  ctx.lineTo(19, 0);
+  ctx.moveTo(0, -23);
+  ctx.lineTo(0, 23);
+  ctx.moveTo(-23, 0);
+  ctx.lineTo(23, 0);
+  ctx.moveTo(-7, -7);
+  ctx.lineTo(7, 7);
+  ctx.moveTo(7, -7);
+  ctx.lineTo(-7, 7);
   ctx.stroke();
   ctx.restore();
-  // Sparkle cross twinkling beside the gem.
   const tw = 0.5 + Math.sin(item.sparkle * 2.2) * 0.5;
   if (tw > 0.55) {
     ctx.strokeStyle = `rgba(255,255,255,${tw})`;
     ctx.lineWidth = 2;
-    const sx = item.x + 13;
-    const sy = item.y - 13;
-    const len = 6 * tw;
+    const sx = item.x + 16;
+    const sy = item.y - 16;
+    const len = 7 * tw;
     ctx.beginPath();
     ctx.moveTo(sx - len, sy);
     ctx.lineTo(sx + len, sy);
@@ -167,7 +202,7 @@ function drawShard(ctx, item, time) {
     ctx.strokeStyle = `rgba(255,255,255,${0.5 + Math.sin(time * 8) * 0.3})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(item.x, item.y, 26, 0, Math.PI * 2);
+    ctx.arc(item.x, item.y, 31, 0, Math.PI * 2);
     ctx.stroke();
   }
 }
@@ -184,50 +219,50 @@ export function drawPickups(ctx, state) {
       ctx.strokeStyle = '#e0fbff';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(0, -17);
-      ctx.lineTo(11, 0);
-      ctx.lineTo(0, 17);
-      ctx.lineTo(-11, 0);
+      ctx.moveTo(0, -20);
+      ctx.lineTo(13, 0);
+      ctx.lineTo(0, 20);
+      ctx.lineTo(-13, 0);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.strokeStyle = 'rgba(8,51,68,0.6)';
       ctx.beginPath();
-      ctx.moveTo(-11, 0);
-      ctx.lineTo(11, 0);
+      ctx.moveTo(-13, 0);
+      ctx.lineTo(13, 0);
       ctx.stroke();
       ctx.restore();
     } else if (item.kind === 'shield') {
       ctx.strokeStyle = '#6df2ff';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.arc(item.x, item.y, 14, 0, Math.PI * 2);
+      ctx.arc(item.x, item.y, 17, 0, Math.PI * 2);
       ctx.stroke();
       ctx.strokeStyle = 'rgba(109,242,255,0.45)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(item.x, item.y, 19, 0, Math.PI * 2);
+      ctx.arc(item.x, item.y, 23, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = '#e0fbff';
       ctx.beginPath();
-      ctx.arc(item.x, item.y, 4, 0, Math.PI * 2);
+      ctx.arc(item.x, item.y, 5, 0, Math.PI * 2);
       ctx.fill();
     } else if (item.kind === 'magnet') {
       ctx.save();
       ctx.translate(item.x, item.y);
       ctx.rotate(Math.sin(item.sparkle * 0.5) * 0.2);
       ctx.strokeStyle = '#c084fc';
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 8;
       ctx.beginPath();
-      ctx.arc(0, 2, 10, Math.PI, 0);
+      ctx.arc(0, 2, 12, Math.PI, 0);
       ctx.stroke();
       ctx.strokeStyle = '#e9d5ff';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.moveTo(-10, 2);
-      ctx.lineTo(-10, 11);
-      ctx.moveTo(10, 2);
-      ctx.lineTo(10, 11);
+      ctx.moveTo(-12, 2);
+      ctx.lineTo(-12, 13);
+      ctx.moveTo(12, 2);
+      ctx.lineTo(12, 13);
       ctx.stroke();
       ctx.restore();
     } else if (item.kind === 'bomb') {
@@ -235,26 +270,26 @@ export function drawPickups(ctx, state) {
       ctx.strokeStyle = '#ffedd5';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(item.x, item.y + 2, 12, 0, Math.PI * 2);
+      ctx.arc(item.x, item.y + 2, 14, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.strokeStyle = '#ffd94d';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(item.x, item.y - 10);
-      ctx.quadraticCurveTo(item.x + 6, item.y - 18, item.x + 11, item.y - 15);
+      ctx.moveTo(item.x, item.y - 12);
+      ctx.quadraticCurveTo(item.x + 7, item.y - 21, item.x + 13, item.y - 18);
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(item.x + 12, item.y - 15, 3, 0, Math.PI * 2);
+      ctx.arc(item.x + 14, item.y - 18, 3.5, 0, Math.PI * 2);
       ctx.fill();
     } else if (item.kind === 'overdrive') {
-      const glow = ctx.createRadialGradient(item.x, item.y, 2, item.x, item.y, 30);
+      const glow = ctx.createRadialGradient(item.x, item.y, 2, item.x, item.y, 36);
       glow.addColorStop(0, 'rgba(255,159,67,0.55)');
       glow.addColorStop(1, 'rgba(255,159,67,0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(item.x, item.y, 30, 0, Math.PI * 2);
+      ctx.arc(item.x, item.y, 36, 0, Math.PI * 2);
       ctx.fill();
       ctx.save();
       ctx.translate(item.x, item.y);
@@ -263,29 +298,28 @@ export function drawPickups(ctx, state) {
       ctx.strokeStyle = '#fff3e0';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(2, -17);
-      ctx.lineTo(-8, 2);
+      ctx.moveTo(2, -20);
+      ctx.lineTo(-10, 2);
       ctx.lineTo(-1, 2);
-      ctx.lineTo(-3, 17);
-      ctx.lineTo(9, -3);
-      ctx.lineTo(2, -3);
+      ctx.lineTo(-4, 20);
+      ctx.lineTo(11, -4);
+      ctx.lineTo(2, -4);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.restore();
     } else if (item.kind === 'fevercell') {
-      // The fever cell: a caged flame that ignites Forge Fever on touch.
-      const glow = ctx.createRadialGradient(item.x, item.y, 2, item.x, item.y, 32);
+      const glow = ctx.createRadialGradient(item.x, item.y, 2, item.x, item.y, 38);
       glow.addColorStop(0, 'rgba(255,127,36,0.6)');
       glow.addColorStop(1, 'rgba(255,127,36,0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(item.x, item.y, 32, 0, Math.PI * 2);
+      ctx.arc(item.x, item.y, 38, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#ffb347';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(item.x, item.y, 16, 0, Math.PI * 2);
+      ctx.arc(item.x, item.y, 19, 0, Math.PI * 2);
       ctx.stroke();
       const flicker = 1 + Math.sin(item.sparkle * 2.4) * 0.15;
       ctx.save();
@@ -293,19 +327,102 @@ export function drawPickups(ctx, state) {
       ctx.scale(flicker, flicker);
       ctx.fillStyle = '#ff7f24';
       ctx.beginPath();
-      ctx.moveTo(0, -13);
-      ctx.quadraticCurveTo(8, -2, 6, 6);
-      ctx.quadraticCurveTo(4, 12, 0, 12);
-      ctx.quadraticCurveTo(-4, 12, -6, 6);
-      ctx.quadraticCurveTo(-8, -2, 0, -13);
+      ctx.moveTo(0, -15);
+      ctx.quadraticCurveTo(9, -2, 7, 7);
+      ctx.quadraticCurveTo(5, 14, 0, 14);
+      ctx.quadraticCurveTo(-5, 14, -7, 7);
+      ctx.quadraticCurveTo(-9, -2, 0, -15);
       ctx.fill();
       ctx.fillStyle = '#ffd94d';
       ctx.beginPath();
-      ctx.moveTo(0, -5);
-      ctx.quadraticCurveTo(4, 1, 3, 6);
-      ctx.quadraticCurveTo(1.5, 9, 0, 9);
-      ctx.quadraticCurveTo(-1.5, 9, -3, 6);
-      ctx.quadraticCurveTo(-4, 1, 0, -5);
+      ctx.moveTo(0, -6);
+      ctx.quadraticCurveTo(5, 1, 3.5, 7);
+      ctx.quadraticCurveTo(1.5, 10, 0, 10);
+      ctx.quadraticCurveTo(-1.5, 10, -3.5, 7);
+      ctx.quadraticCurveTo(-5, 1, 0, -6);
+      ctx.fill();
+      ctx.restore();
+    } else if (item.kind === 'dilator') {
+      // The time dilator: a violet hourglass whose falling sand slows
+      // every hazard on the field to half speed.
+      const glow = ctx.createRadialGradient(item.x, item.y, 2, item.x, item.y, 38);
+      glow.addColorStop(0, 'rgba(167,139,250,0.55)');
+      glow.addColorStop(1, 'rgba(167,139,250,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, 38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.rotate(Math.sin(item.sparkle * 0.5) * 0.18);
+      ctx.fillStyle = 'rgba(76,29,149,0.9)';
+      ctx.strokeStyle = '#ddd6fe';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-11, -18);
+      ctx.lineTo(11, -18);
+      ctx.lineTo(3, -2);
+      ctx.lineTo(11, 18);
+      ctx.lineTo(-11, 18);
+      ctx.lineTo(-3, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#a78bfa';
+      ctx.fillRect(-14, -21, 28, 4);
+      ctx.fillRect(-14, 17, 28, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-6, -14);
+      ctx.lineTo(6, -14);
+      ctx.lineTo(0, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-5, 13);
+      ctx.lineTo(5, 13);
+      ctx.lineTo(0, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (item.kind === 'crown') {
+      // The shard crown: a three-point gold crown that triples the next
+      // ten shards the drone catches.
+      const glow = ctx.createRadialGradient(item.x, item.y, 2, item.x, item.y, 38);
+      glow.addColorStop(0, 'rgba(255,217,77,0.55)');
+      glow.addColorStop(1, 'rgba(255,217,77,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, 38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.rotate(Math.sin(item.sparkle * 0.6) * 0.15);
+      const grad = ctx.createLinearGradient(0, -16, 0, 14);
+      grad.addColorStop(0, '#ffe066');
+      grad.addColorStop(1, '#d97706');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#fff3b0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-16, 12);
+      ctx.lineTo(-16, -8);
+      ctx.lineTo(-7, 2);
+      ctx.lineTo(0, -15);
+      ctx.lineTo(7, 2);
+      ctx.lineTo(16, -8);
+      ctx.lineTo(16, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ff4d6d';
+      ctx.beginPath();
+      ctx.arc(0, 6, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6df2ff';
+      ctx.beginPath();
+      ctx.arc(-9, 7, 2.4, 0, Math.PI * 2);
+      ctx.arc(9, 7, 2.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
