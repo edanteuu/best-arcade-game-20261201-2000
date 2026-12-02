@@ -75,42 +75,69 @@ export function drawPlayerDrone(ctx, state) {
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(p.tilt);
-  // Engine glow
+  const fever = state.feverTimer > 0;
+  // Engine glow: cyan at cruise, forge-orange while fever burns.
   const flicker = 0.8 + Math.sin(state.time * 31) * 0.2;
-  ctx.fillStyle = 'rgba(64,224,255,0.35)';
+  ctx.fillStyle = fever ? 'rgba(255,127,36,0.45)' : 'rgba(64,224,255,0.35)';
   ctx.beginPath();
-  ctx.ellipse(0, 16, 9, 15 * flicker, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 19, 10, 17 * flicker, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#bffbff';
+  ctx.fillStyle = fever ? '#ffe3b3' : '#bffbff';
   ctx.beginPath();
-  ctx.ellipse(0, 13, 4, 8 * flicker, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 15, 4.5, 9 * flicker, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Hull: a bright cyan salvage drone with swept wings
-  ctx.fillStyle = '#22d3ee';
+  // Hull: a bright cyan salvage drone with swept wings, drawn over a
+  // dark under-stroke so its silhouette stays bold at thumbnail size.
+  const hullPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.lineTo(8, -5);
+    ctx.lineTo(24, 12);
+    ctx.lineTo(11, 9);
+    ctx.lineTo(6, 18);
+    ctx.lineTo(-6, 18);
+    ctx.lineTo(-11, 9);
+    ctx.lineTo(-24, 12);
+    ctx.lineTo(-8, -5);
+    ctx.closePath();
+  };
+  hullPath();
+  ctx.strokeStyle = '#04222e';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  const hullGrad = ctx.createLinearGradient(0, -24, 0, 18);
+  hullGrad.addColorStop(0, '#7df3ff');
+  hullGrad.addColorStop(0.55, '#22d3ee');
+  hullGrad.addColorStop(1, '#0e7490');
+  ctx.fillStyle = hullGrad;
+  ctx.fill();
   ctx.strokeStyle = '#e0fbff';
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, -20);
-  ctx.lineTo(7, -4);
-  ctx.lineTo(20, 10);
-  ctx.lineTo(9, 8);
-  ctx.lineTo(5, 15);
-  ctx.lineTo(-5, 15);
-  ctx.lineTo(-9, 8);
-  ctx.lineTo(-20, 10);
-  ctx.lineTo(-7, -4);
-  ctx.closePath();
-  ctx.fill();
   ctx.stroke();
-  // Canopy and salvage claw light
-  ctx.fillStyle = '#083344';
-  ctx.beginPath();
-  ctx.ellipse(0, -7, 4.5, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Wing-tip running lights: gold to port, white to starboard.
   ctx.fillStyle = '#ffd94d';
   ctx.beginPath();
-  ctx.arc(0, 4, 3.2, 0, Math.PI * 2);
+  ctx.arc(-21, 9, 3, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(21, 9, 3, 0, Math.PI * 2);
+  ctx.fill();
+  // Canopy and the pulsing forge core the salvage claw feeds.
+  ctx.fillStyle = '#083344';
+  ctx.beginPath();
+  ctx.ellipse(0, -8, 5, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const corePulse = 3.4 + Math.sin(state.time * 7) * 0.8;
+  ctx.fillStyle = fever ? '#ff9f43' : '#ffd94d';
+  ctx.beginPath();
+  ctx.arc(0, 5, corePulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(0, 5, corePulse + 2.6, 0, Math.PI * 2);
+  ctx.stroke();
   // Salvage claw arms reaching forward from the hull.
   ctx.strokeStyle = '#a5f3fc';
   ctx.lineWidth = 2.5;
