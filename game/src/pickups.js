@@ -6,7 +6,7 @@
 
 import { FIELD_WIDTH, FIELD_HEIGHT } from './input.js';
 
-export const PICKUP_KINDS = ['shard', 'crystal', 'shield', 'magnet', 'bomb', 'overdrive'];
+export const PICKUP_KINDS = ['shard', 'crystal', 'shield', 'magnet', 'bomb', 'overdrive', 'fevercell'];
 
 export function spawnShard(state, speedScale, forceRisk) {
   const rng = state.rng;
@@ -60,6 +60,17 @@ export function updatePickups(state, dt) {
     item.x += item.vx * dt;
     item.y += item.vy * dt;
     if (item.kind === 'shard') {
+      // A burning fever pulls loose shards in from further out, so a
+      // fever run snowballs exactly when the field is most dangerous.
+      if (state.feverTimer > 0 && p.alive) {
+        const dx = p.x - item.x;
+        const dy = p.y - item.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1 && dist < 300) {
+          item.x += (dx / dist) * 190 * dt;
+          item.y += (dy / dist) * 190 * dt;
+        }
+      }
       if (state.magnetTimer > 0 && p.alive) {
         const dx = p.x - item.x;
         const dy = p.y - item.y;
@@ -261,6 +272,41 @@ export function drawPickups(ctx, state) {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+    } else if (item.kind === 'fevercell') {
+      // The fever cell: a caged flame that ignites Forge Fever on touch.
+      const glow = ctx.createRadialGradient(item.x, item.y, 2, item.x, item.y, 32);
+      glow.addColorStop(0, 'rgba(255,127,36,0.6)');
+      glow.addColorStop(1, 'rgba(255,127,36,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, 32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffb347';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y, 16, 0, Math.PI * 2);
+      ctx.stroke();
+      const flicker = 1 + Math.sin(item.sparkle * 2.4) * 0.15;
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.scale(flicker, flicker);
+      ctx.fillStyle = '#ff7f24';
+      ctx.beginPath();
+      ctx.moveTo(0, -13);
+      ctx.quadraticCurveTo(8, -2, 6, 6);
+      ctx.quadraticCurveTo(4, 12, 0, 12);
+      ctx.quadraticCurveTo(-4, 12, -6, 6);
+      ctx.quadraticCurveTo(-8, -2, 0, -13);
+      ctx.fill();
+      ctx.fillStyle = '#ffd94d';
+      ctx.beginPath();
+      ctx.moveTo(0, -5);
+      ctx.quadraticCurveTo(4, 1, 3, 6);
+      ctx.quadraticCurveTo(1.5, 9, 0, 9);
+      ctx.quadraticCurveTo(-1.5, 9, -3, 6);
+      ctx.quadraticCurveTo(-4, 1, 0, -5);
+      ctx.fill();
       ctx.restore();
     }
   }
