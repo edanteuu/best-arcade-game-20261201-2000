@@ -8,10 +8,11 @@
 // by catching shards before the wave can clear.
 
 import {
-  spawnDebris, spawnMine, spawnHunter, spawnSplitter, spawnSentry, spawnVortex,
+  spawnDebris, spawnMine, spawnHunter, spawnSplitter, spawnSentry, spawnVortex, spawnLancer,
 } from './hazards.js';
 import { spawnShard, spawnSpecialPickup } from './pickups.js';
 import { awardWaveClear } from './scoring.js';
+import { startWaveObjective } from './wave-objectives.js';
 import { isBossWave, createBossWarden } from './boss-warden.js';
 
 export const WAVE_SPAWN_SECONDS = 25;
@@ -22,6 +23,7 @@ const UNLOCKS = [
   { wave: 3, kind: 'hunter', banner: 'WARNING: HUNTER DRONES INBOUND' },
   { wave: 3, kind: 'splitter', banner: 'WARNING: SPLITTER ASTEROIDS' },
   { wave: 4, kind: 'sentry', banner: 'WARNING: LASER SENTRIES ONLINE' },
+  { wave: 5, kind: 'lancer', banner: 'WARNING: RAIL LANCERS INBOUND' },
   { wave: 6, kind: 'vortex', banner: 'WARNING: GRAVITY VORTICES DETECTED' },
 ];
 
@@ -34,6 +36,10 @@ export const WAVE_PATTERNS = [
   { name: 'CROSSFIRE', shardBoost: 0.8, bias: ['sentry', 'hunter', 'mine'] },
   { name: 'VORTEX DRIFT', shardBoost: 0.9, bias: ['vortex', 'debris', 'splitter'] },
   { name: 'SENTRY LINE', shardBoost: 0.85, bias: ['sentry', 'sentry', 'debris'] },
+  { name: 'LANCER RUN', shardBoost: 0.9, bias: ['lancer', 'lancer', 'lancer'] },
+  { name: 'COMET SHOWER', shardBoost: 0.7, bias: ['splitter', 'debris', 'debris'] },
+  { name: 'ANVIL FALL', shardBoost: 0.85, bias: ['mine', 'debris', 'lancer'] },
+  { name: 'ECLIPSE DRIFT', shardBoost: 0.9, bias: ['vortex', 'lancer', 'hunter'] },
 ];
 
 export function patternForWave(wave) {
@@ -61,6 +67,7 @@ export function startWave(state, wave) {
   state.hazardTimer = 0.5;
   state.specialTimer = state.rng.range(7, 12);
   state.pattern = patternForWave(wave);
+  startWaveObjective(state);
   const unlock = UNLOCKS.find((u) => u.wave === wave);
   if (isBossWave(wave)) {
     state.boss = createBossWarden(state);
@@ -84,6 +91,7 @@ function hazardKindForWave(state) {
   if (wave >= 2) pool.push('mine', 'mine');
   if (wave >= 3) pool.push('hunter', 'hunter', 'splitter');
   if (wave >= 4) pool.push('sentry');
+  if (wave >= 5) pool.push('lancer', 'lancer');
   if (wave >= 6) pool.push('vortex');
   for (const kind of state.pattern.bias) {
     if (pool.includes(kind)) pool.push(kind, kind);
@@ -97,6 +105,7 @@ function spawnHazardOfKind(state, kind, speedScale) {
   else if (kind === 'hunter') spawnHunter(state, speedScale);
   else if (kind === 'splitter') spawnSplitter(state, speedScale);
   else if (kind === 'sentry') spawnSentry(state);
+  else if (kind === 'lancer') spawnLancer(state, speedScale);
   else if (kind === 'vortex') spawnVortex(state);
 }
 
@@ -109,7 +118,7 @@ function spawnWaveShardsAndSpecials(state, dt, speedScale) {
   }
   state.specialTimer -= dt;
   if (state.specialTimer <= 0) {
-    const kind = state.rng.pick(['crystal', 'shield', 'magnet', 'bomb', 'overdrive', 'crystal']);
+    const kind = state.rng.pick(['crystal', 'shield', 'magnet', 'bomb', 'overdrive', 'fevercell', 'crystal']);
     spawnSpecialPickup(state, kind, speedScale);
     state.specialTimer = state.rng.range(9, 15);
   }
