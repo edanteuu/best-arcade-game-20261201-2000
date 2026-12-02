@@ -24,7 +24,7 @@ function dimField(ctx, alpha) {
 export function drawTitleScreen(ctx, state) {
   dimField(ctx, 0.5);
   screenText(ctx, 'STARFORGE SALVAGE', 640, 130, 76, '#ffd94d');
-  screenText(ctx, 'CATCH THE STAR-SHARDS. DODGE THE FORGE STORM.', 640, 172, 23, '#e8f4ff');
+  screenText(ctx, 'CATCH THE STAR-SHARDS. BREAK THE WARDENS. RIDE THE FEVER.', 640, 172, 23, '#e8f4ff');
   drawSalvageManifest(ctx);
   const blink = Math.floor(state.time * 1.6) % 2 === 0;
   if (blink) screenText(ctx, 'SPACE / CLICK TO LAUNCH', 640, 648, 36, '#ffffff');
@@ -32,9 +32,9 @@ export function drawTitleScreen(ctx, state) {
   screenText(ctx, `BEST ${formatScore(state.best)}`, 640, 736, 26, '#ffd94d');
 }
 
-// Two-column roster on the title screen: the seven hazards to dodge on the
-// left (the Forge Warden boss heads the list), the six pickups and their
-// point values on the right.
+// Two-column roster on the title screen: the eight hazards to dodge on
+// the left (the Warden bosses head the list), the seven pickups and
+// their point values on the right.
 function drawSalvageManifest(ctx) {
   ctx.fillStyle = 'rgba(10,16,40,0.85)';
   ctx.strokeStyle = 'rgba(109,242,255,0.55)';
@@ -47,25 +47,27 @@ function drawSalvageManifest(ctx) {
   ctx.font = '900 21px "Arial Black", Arial, sans-serif';
   ctx.textAlign = 'left';
   const hazards = [
-    ['#fb923c', 'WARDENS x3 FORMS', 'BOSS EVERY 10 WAVES'],
+    ['#fb923c', 'WARDENS x4 FORMS', 'BOSS EVERY 10 WAVES'],
     ['#ff7ad9', 'DEBRIS', 'DRIFTS + SPINS'],
     ['#ff4d6d', 'PULSE MINE', 'BLAST RING'],
     ['#ff3355', 'HUNTER DRONE', 'CHASES YOU'],
     ['#ff4fd8', 'SPLITTER', 'BREAKS IN 3'],
     ['#a78bfa', 'LASER SENTRY', 'WAVE 4+'],
+    ['#f97316', 'RAIL LANCER', 'DASHES ITS LANE, WAVE 5+'],
     ['#c4b5fd', 'VORTEX + EMBERS', 'PULLS / WARDEN SHOTS'],
   ];
   const pickups = [
     ['#ffd94d', 'STAR-SHARD', '100 PTS, CRACKS WARDEN'],
-    ['#ffffff', 'RISK SHARD', '300 PTS, CRACKS 3'],
+    ['#ffffff', 'RISK SHARD', '300 PTS, CRACKS 3, FEEDS FEVER'],
     ['#6df2ff', 'COMBO CRYSTAL', '250 PTS'],
     ['#6df2ff', 'SHIELD', 'BLOCKS 1 HIT'],
     ['#c084fc', 'MAGNET', '6 SECONDS'],
     ['#ff9f43', 'OVERDRIVE', 'DOUBLE POINTS 8S'],
+    ['#ff7f24', 'FEVER CELL', 'IGNITES FEVER x1.5'],
     ['#fb923c', 'NOVA BOMB', 'CLEARS FIELD, CRACKS 8'],
   ];
   hazards.forEach(([color, name, note], i) => {
-    const y = 282 + i * 43;
+    const y = 278 + i * 38;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(268, y - 7, 9, 0, Math.PI * 2);
@@ -78,7 +80,7 @@ function drawSalvageManifest(ctx) {
     ctx.font = '900 21px "Arial Black", Arial, sans-serif';
   });
   pickups.forEach(([color, name, note], i) => {
-    const y = 282 + i * 43;
+    const y = 278 + i * 38;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(700, y - 16);
@@ -94,7 +96,7 @@ function drawSalvageManifest(ctx) {
     ctx.fillText(note, 724, y + 20);
     ctx.font = '900 21px "Arial Black", Arial, sans-serif';
   });
-  screenText(ctx, 'x12 COMBO - GRAZE STREAKS PAY - PERFECT WAVE +1,000 - WARDEN DOWN +5,000 - LIFE EVERY 10,000', 640, 594, 17, '#ff9df5');
+  screenText(ctx, 'x16 COMBO - CHAIN 25/50/75 PAY - FEVER x1.5 - WAVE GOAL +1,500 - PERFECT +1,000 - WARDEN +5,000', 640, 594, 17, '#ff9df5');
 }
 
 export function drawPauseScreen(ctx) {
@@ -121,7 +123,7 @@ export function drawGameOverScreen(ctx, state) {
   ctx.fill();
   ctx.stroke();
   screenText(ctx, `SHARDS ${state.stats.shards}      RISK SHARDS ${state.stats.riskShards || 0}      WARDENS DOWN ${state.stats.wardensDown || 0}`, 640, 478, 23, '#ffd94d');
-  screenText(ctx, `BEST COMBO x${state.stats.bestCombo}      NEAR MISSES ${state.stats.nearMisses}`, 640, 512, 24, '#ff9df5');
+  screenText(ctx, `BEST COMBO x${state.stats.bestCombo}   NEAR MISSES ${state.stats.nearMisses}   GOALS ${state.stats.objectivesDone || 0}   FEVERS ${state.stats.fevers || 0}`, 640, 512, 22, '#ff9df5');
   drawScoreTable(ctx, state);
   const blink = Math.floor(state.time * 1.6) % 2 === 0;
   if (state.initialsEntry) {
