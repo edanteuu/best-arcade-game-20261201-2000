@@ -11,15 +11,18 @@ import {
   STEP, SCREEN_TITLE, SCREEN_PLAY, SCREEN_PAUSE, SCREEN_OVER,
 } from './game-loop.js';
 import { stageShotScene } from './shot-scenes.js';
+import { GAME_MODES, dailySeedForDate } from './campaign-acts.js';
+import { pickContractDraft } from './salvage-contracts.js';
+import { finishContractDraft } from './waves.js';
 
 const BEST_KEY = 'starforge-salvage-best';
 const SCORES_KEY = 'starforge-salvage-scores';
 const DEFAULT_SCORES = [
-  { initials: 'ACE', score: 90000, wave: 11 },
-  { initials: 'NEO', score: 72000, wave: 9 },
-  { initials: 'PIP', score: 54000, wave: 8 },
-  { initials: 'ORB', score: 36000, wave: 6 },
-  { initials: 'JET', score: 18000, wave: 4 },
+  { initials: 'ACE', score: 1240000, wave: 34 },
+  { initials: 'NEO', score: 860000, wave: 27 },
+  { initials: 'PIP', score: 520000, wave: 21 },
+  { initials: 'ORB', score: 310000, wave: 16 },
+  { initials: 'JET', score: 150000, wave: 11 },
 ];
 const MAX_FRAME = 0.25;
 
@@ -115,14 +118,27 @@ function runGame() {
   const input = createInput(canvas, view);
   state.best = readBestScore();
   state.scoreTable = readScoreTable();
+  // Exposed for automated play-smoke checks; harmless in normal play.
+  window.__starforge = state;
   let accumulator = 0;
   let last = performance.now();
 
   function startRun() {
     audio.ensureStarted();
-    resetRun(state);
+    // The Daily Forge replays today's date-seeded field for every pilot.
+    if (state.mode === 'daily') {
+      state.rng = createSeededRandom(dailySeedForDate(new Date()));
+    }
+    resetRun(state, state.mode);
     state.screen = SCREEN_PLAY;
     announce('Playing. Catch the star-shards.');
+  }
+
+  function signDraftContract(index) {
+    if (pickContractDraft(state, index)) {
+      finishContractDraft(state);
+      announce('Contract signed.');
+    }
   }
 
   function finishRun() {
@@ -167,15 +183,27 @@ function runGame() {
         const muted = audio.toggleMute();
         announce(muted ? 'Muted.' : 'Sound on.');
       } else if (action === 'pause') {
-        if (state.screen === SCREEN_PLAY) {
+        if (state.screen === SCREEN_PLAY && state.wavePhase !== 'draft') {
           state.screen = SCREEN_PAUSE;
           announce('Paused.');
         } else if (state.screen === SCREEN_PAUSE) {
           state.screen = SCREEN_PLAY;
           announce('Playing.');
         }
+      } else if (action.startsWith('pick')) {
+        const index = Number(action.slice(4)) - 1;
+        if (state.screen === SCREEN_PLAY && state.wavePhase === 'draft') {
+          signDraftContract(index);
+        } else if (state.screen === SCREEN_TITLE) {
+          state.mode = GAME_MODES[index].id;
+          announce(`Mode: ${GAME_MODES[index].label}.`);
+        }
       } else if (action === 'confirm') {
-        if (state.screen === SCREEN_OVER && state.initialsEntry) commitInitials();
+        if (state.screen === SCREEN_PLAY && state.wavePhase === 'draft') {
+          // A click signs the card under the pointer.
+          const slot = Math.max(0, Math.min(2, Math.floor((input.mouse.x - 140) / 350)));
+          signDraftContract(slot);
+        } else if (state.screen === SCREEN_OVER && state.initialsEntry) commitInitials();
         else if (state.screen === SCREEN_TITLE || state.screen === SCREEN_OVER) startRun();
         else if (state.screen === SCREEN_PAUSE) state.screen = SCREEN_PLAY;
         else if (state.screen === SCREEN_PLAY) fireNovaBomb(state);
