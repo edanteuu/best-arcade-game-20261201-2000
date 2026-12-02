@@ -1,14 +1,16 @@
-// The Wardens: the bosses that own every tenth wave, in three rotating
+// The Wardens: the bosses that own every tenth wave, in four rotating
 // forms. The Forge Warden fires ember rings and aimed spreads, the Storm
-// Warden winds twin spiral streams, and the Core Warden bursts aimed
-// volleys and launches hunter drones. The drone has no gun, so a Warden
+// Warden winds twin spiral streams, the Core Warden bursts aimed
+// volleys and launches hunter drones, and the Eclipse Warden throws
+// eclipse bursts with a safe gap and launches rail lancers. The drone
+// has no gun, so a Warden
 // is broken by salvage: every star-shard caught cracks its armor (risk
 // shards crack three), combo crystals crack two, and a nova bomb cracks
 // eight. When the armor breaks the Warden pays 5,000 points and bursts
 // into a fountain of shards.
 
 import { FIELD_WIDTH } from './input.js';
-import { spawnEmber, spawnHunter } from './hazards.js';
+import { spawnEmber, spawnHunter, spawnLancer } from './hazards.js';
 import { spawnBurst, spawnPopup, addScreenShake } from './particles.js';
 
 export const WARDEN_KILL_POINTS = 5000;
@@ -22,6 +24,7 @@ export const WARDEN_FORMS = [
   { name: 'FORGE WARDEN', trait: 'EMBER RINGS + AIMED SPREADS', ring: '#fb923c', plate: '#9a3412', core: '#ffd94d' },
   { name: 'STORM WARDEN', trait: 'TWIN SPIRAL STREAMS', ring: '#22d3ee', plate: '#155e75', core: '#a5f3fc' },
   { name: 'CORE WARDEN', trait: 'AIMED VOLLEYS + HUNTER LAUNCHES', ring: '#ff4fd8', plate: '#701a4e', core: '#ffd6f5' },
+  { name: 'ECLIPSE WARDEN', trait: 'ECLIPSE BURSTS + LANCER LAUNCHES', ring: '#a78bfa', plate: '#3b0764', core: '#e9d5ff' },
 ];
 
 export function wardenFormForWave(wave) {
@@ -85,6 +88,22 @@ function fireEmberRing(state, boss) {
   }
 }
 
+// The eclipse burst: a dense ring with one deliberate gap aimed away
+// from the drone's safest escape, so reading the gap is the skill.
+function fireEclipseBurst(state, boss) {
+  const count = boss.phase === 2 ? 22 : 18;
+  const speed = boss.phase === 2 ? 175 : 155;
+  const p = state.player;
+  const gapAngle = Math.atan2(p.y - boss.y, p.x - boss.x);
+  for (let i = 0; i < count; i += 1) {
+    const angle = (i / count) * Math.PI * 2 + boss.age * 0.4;
+    let diff = Math.abs(angle - gapAngle) % (Math.PI * 2);
+    if (diff > Math.PI) diff = Math.PI * 2 - diff;
+    if (diff < 0.34) continue;
+    spawnEmber(state, boss.x, boss.y, Math.cos(angle) * speed, Math.sin(angle) * speed);
+  }
+}
+
 function fireAimedSpread(state, boss) {
   const p = state.player;
   const base = Math.atan2(p.y - boss.y, p.x - boss.x);
@@ -114,7 +133,8 @@ export function updateBossWarden(state, dt) {
   boss.y = 285 + Math.sin(boss.age * 0.7) * 26;
   boss.ringTimer -= dt;
   if (boss.ringTimer <= 0) {
-    fireEmberRing(state, boss);
+    if (boss.form.name === 'ECLIPSE WARDEN') fireEclipseBurst(state, boss);
+    else fireEmberRing(state, boss);
     boss.ringTimer = boss.form.name === 'CORE WARDEN' ? 4.4 : (boss.phase === 2 ? 2.6 : 3.4);
     state.audio.playBossFire();
   }
@@ -133,7 +153,8 @@ export function updateBossWarden(state, dt) {
   }
   boss.hunterTimer -= dt;
   if (boss.hunterTimer <= 0) {
-    spawnHunter(state, 1.4);
+    if (boss.form.name === 'ECLIPSE WARDEN') spawnLancer(state, 1.3);
+    else spawnHunter(state, 1.4);
     boss.hunterTimer = boss.form.name === 'CORE WARDEN' ? 3.6 : (boss.phase === 2 ? 4.5 : 6.5);
   }
 }
@@ -194,6 +215,30 @@ export function drawBossWarden(ctx, state) {
   ctx.beginPath();
   ctx.arc(0, 0, 8, 0, Math.PI * 2);
   ctx.fill();
+  // The Eclipse Warden wears its name: a black disc eating the core with
+  // a white corona flaring around the rim.
+  if (boss.form.name === 'ECLIPSE WARDEN') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 12; i += 1) {
+      const angle = (i / 12) * Math.PI * 2 + state.time * 0.7;
+      const inner = 30;
+      const outer = 42 + Math.sin(state.time * 4 + i * 1.7) * 7;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+      ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#0b0620';
+    ctx.beginPath();
+    ctx.arc(7, -4, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#e9d5ff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(7, -4, 26, Math.PI * 0.7, Math.PI * 1.75);
+    ctx.stroke();
+  }
   // Crack lines across the armor in phase 2.
   if (cracked) {
     ctx.strokeStyle = 'rgba(255,255,255,0.85)';
