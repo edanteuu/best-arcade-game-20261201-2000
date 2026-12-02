@@ -1,15 +1,16 @@
 // Forge Fever: the risk meter. Risk shards, grazes and combo crystals
 // charge the meter; at full charge the forge ignites for ten seconds and
-// every point pays half again, the drone trails fire and loose shards
+// every point pays double, the drone trails fire and loose shards
 // drift toward it. A fever cell pickup ignites the forge at once. The
 // meter rewards the riskiest lines through the field, so the fastest
 // score route is also the most dangerous one.
 
 import { spawnPopup } from './particles.js';
+import { feverDurationSeconds } from './salvage-contracts.js';
 
 export const FEVER_MAX_CHARGE = 100;
 export const FEVER_SECONDS = 10;
-export const FEVER_SCORE_FACTOR = 1.5;
+export const FEVER_SCORE_FACTOR = 2.0;
 export const FEVER_CHARGE_RISK_SHARD = 18;
 export const FEVER_CHARGE_GRAZE = 8;
 export const FEVER_CHARGE_CRYSTAL = 10;
@@ -19,15 +20,16 @@ export function feverScoreFactor(state) {
 }
 
 export function feverChargeFraction(state) {
-  if (state.feverTimer > 0) return Math.max(0, state.feverTimer / FEVER_SECONDS);
+  if (state.feverTimer > 0) return Math.max(0, state.feverTimer / (state.feverDuration || FEVER_SECONDS));
   return Math.max(0, Math.min(1, (state.feverCharge || 0) / FEVER_MAX_CHARGE));
 }
 
 export function igniteForgeFever(state, x, y) {
-  state.feverTimer = FEVER_SECONDS;
+  state.feverDuration = feverDurationSeconds(state);
+  state.feverTimer = state.feverDuration;
   state.feverCharge = FEVER_MAX_CHARGE;
   state.stats.fevers = (state.stats.fevers || 0) + 1;
-  spawnPopup(state, x, y - 30, 'FORGE FEVER x1.5', '#ff9f43', true);
+  spawnPopup(state, x, y - 30, 'FORGE FEVER x2.0', '#ff9f43', true);
   state.audio.playFever();
 }
 
