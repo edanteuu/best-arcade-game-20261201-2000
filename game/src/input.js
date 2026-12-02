@@ -28,6 +28,9 @@ export function createInput(canvas, view) {
     if (code === 'Space' || code === 'Enter') queue.push('confirm');
     else if (code === 'KeyP' || code === 'Escape') queue.push('pause');
     else if (code === 'KeyM') queue.push('mute');
+    else if (code === 'Digit1') queue.push('pick1');
+    else if (code === 'Digit2') queue.push('pick2');
+    else if (code === 'Digit3') queue.push('pick3');
   });
   window.addEventListener('keyup', (event) => held.delete(event.code));
   window.addEventListener('blur', () => held.clear());
